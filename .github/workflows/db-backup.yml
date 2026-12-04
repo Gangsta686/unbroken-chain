@@ -1,0 +1,211 @@
+# Ежедневная зашифрованная резервная копия базы Supabase (схемы public и auth).
+# Как включить, скачать и восстановить: docs/backups.md
+#
+# Нужны секреты репозитория (Settings -> Secrets and variables -> Actions):
+#   SUPABASE_DB_URL    - строка подключения Session pooler (порт 5432)
+#   BACKUP_PASSPHRASE  - фраза-пароль для шифрования (храните отдельно от GitHub)
+
+name: Резервная копия БД
+
+on:
+  schedule:
+    # 00:23 UTC = 03:23 по Москве. Минуты "неровные", чтобы не попадать в пиковую очередь GitHub.
+    - cron: '23 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  backup:
+    name: Бэкап public + auth
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PG_MAJOR: '17'
+      # Вызываем бинарники 17-й версии напрямую: на раннере предустановлен клиент 16,
+      # и обёртка pg_wrapper могла бы выбрать его.
+      PG_BIN: /usr/lib/postgresql/17/bin
+      PGSSLMODE: require
+      PGCONNECT_TIMEOUT: '20'
+      PGAPPNAME: github-actions-db-backup
+    steps:
+      - name: Проверить секреты
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error title=$1::$2"; exit 1; }
+
+          missing=0
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error title=Нет секрета SUPABASE_DB_URL::Добавьте секрет SUPABASE_DB_URL (строка Session pooler из Supabase) в Settings -> Secrets and variables -> Actions. Подробно: docs/backups.md"
+            missing=1
+          fi
+          if [ -z "${BACKUP_PASSPHRASE:-}" ]; then
+            echo "::error title=Нет секрета BACKUP_PASSPHRASE::Добавьте секрет BACKUP_PASSPHRASE (длинная фраза-пароль для шифрования) в Settings -> Secrets and variables -> Actions. Подробно: docs/backups.md"
+            missing=1
+          fi
+          [ "$missing" -eq 0 ] || exit 1
+
+          # Маскируем пароль из строки подключения отдельно: целиком строка и так скрыта,
+          # но в сообщениях об ошибках libpq могут появиться её фрагменты.
+          rest="${SUPABASE_DB_URL#*://}"
+          userinfo="${rest%@*}"
+          if [ "$userinfo" != "$rest" ] && [ "${userinfo#*:}" != "$userinfo" ]; then
+            echo "::add-mask::${userinfo#*:}"
+          fi
+
+          case "$SUPABASE_DB_URL" in
+            postgresql://*|postgres://*) ;;
+            *) fail "Неверный SUPABASE_DB_URL" "Строка подключения должна начинаться с postgresql://" ;;
+          esac
+          case "$SUPABASE_DB_URL" in
+            *$'\n'*|*$'\r'*|*' '*) fail "Неверный SUPABASE_DB_URL" "В строке подключения есть пробел или перевод строки. Вставьте её заново одной строкой." ;;
+            *YOUR-PASSWORD*) fail "Неверный SUPABASE_DB_URL" "Замените [YOUR-PASSWORD] в строке подключения на пароль базы данных." ;;
+            *:6543/*|*:6543) fail "Нужен Session pooler" "Порт 6543 - это Transaction pooler, pg_dump через него не работает. Возьмите строку Session pooler (порт 5432)." ;;
+            *@db.*.supabase.co*) fail "Нужен Session pooler" "Прямое подключение db.<ref>.supabase.co работает только по IPv6, а у GitHub Actions его нет. Возьмите строку Session pooler." ;;
+          esac
+
+          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
+            fail "Короткая BACKUP_PASSPHRASE" "Фраза-пароль должна быть не короче 20 символов."
+          fi
+          case "$BACKUP_PASSPHRASE" in
+            *$'\n'*|*$'\r'*) fail "Неверная BACKUP_PASSPHRASE" "Фраза-пароль должна быть одной строкой без перевода строки в конце." ;;
+          esac
+          echo "Секреты на месте."
+
+      - name: Установить клиент PostgreSQL 17 (репозиторий PGDG)
+        run: |
+          set -euo pipefail
+          # Официальная ручная настройка репозитория: https://www.postgresql.org/download/linux/ubuntu/
+          key=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL --retry 3 -o "$key" https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          codename="$(. /etc/os-release && echo "$VERSION_CODENAME")"
+          echo "deb [signed-by=${key}] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq || { sleep 15; sudo apt-get update -qq; }
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "postgresql-client-${PG_MAJOR}"
+          "$PG_BIN/pg_dump" --version
+          "$PG_BIN/psql" --version
+
+      - name: Проверить подключение (заодно не даёт проекту уснуть)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if ! server_version="$("$PG_BIN/psql" --dbname="$SUPABASE_DB_URL" --no-psqlrc --quiet \
+                --tuples-only --no-align --set=ON_ERROR_STOP=1 \
+                --command="select current_setting('server_version')")"; then
+            echo "::error title=Нет подключения к базе::Проверьте SUPABASE_DB_URL (Session pooler, порт 5432, верный пароль) и не приостановлен ли проект в панели Supabase."
+            exit 1
+          fi
+          echo "Сервер PostgreSQL: ${server_version}"
+          server_major="${server_version%%[^0-9]*}"
+          if [ -n "$server_major" ] && [ "$server_major" -gt "$PG_MAJOR" ]; then
+            echo "::error title=Сервер новее pg_dump::Сервер PostgreSQL ${server_major}, а pg_dump ${PG_MAJOR}. Поднимите PG_MAJOR и PG_BIN в workflow до ${server_major}."
+            exit 1
+          fi
+          echo "SERVER_VERSION=${server_version}" >> "$GITHUB_ENV"
+
+      - name: Выгрузить, зашифровать и проверить
+        id: dump
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          name="unbroken-chain-db-$(date -u +%Y-%m-%d_%H%MZ)"
+          out_dir="${RUNNER_TEMP}/db-backup"
+          mkdir -p "$out_dir"
+          plain="${RUNNER_TEMP}/${name}.dump"
+          encrypted="${out_dir}/${name}.dump.gpg"
+          # Незашифрованная копия живёт только внутри этого шага.
+          trap 'rm -f "$plain"' EXIT
+
+          # Формат custom: уже сжат (gzip 9) и позволяет восстанавливать выборочно через pg_restore.
+          if ! "$PG_BIN/pg_dump" \
+                --dbname="$SUPABASE_DB_URL" \
+                --schema=public \
+                --schema=auth \
+                --no-owner \
+                --no-privileges \
+                --format=custom \
+                --compress=9 \
+                --lock-wait-timeout=120s \
+                --file="$plain"; then
+            echo "::error title=pg_dump завершился с ошибкой::Текст ошибки - в логе выше. Копия не создана."
+            exit 1
+          fi
+
+          toc="$("$PG_BIN/pg_restore" --list "$plain")"
+          tables="$(grep -c ' TABLE DATA ' <<< "$toc" || true)"
+          if [ "$tables" -eq 0 ]; then
+            echo "::error title=Пустая копия::В выгрузке нет ни одной таблицы с данными."
+            exit 1
+          fi
+
+          # Фраза-пароль передаётся только через stdin (fd 0), не через аргументы командной строки.
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --quiet \
+            --pinentry-mode loopback --passphrase-fd 0 --no-symkey-cache \
+            --symmetric --cipher-algo AES256 --compress-algo none \
+            --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 \
+            --output "$encrypted" "$plain"
+
+          # Контроль: файл расшифровывается этой же фразой и совпадает с выгрузкой байт в байт.
+          if ! printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet \
+                --pinentry-mode loopback --passphrase-fd 0 --no-symkey-cache \
+                --decrypt "$encrypted" | cmp -s - "$plain"; then
+            echo "::error title=Проверка шифрования не прошла::Зашифрованный файл не совпадает с выгрузкой после расшифровки."
+            exit 1
+          fi
+
+          size="$(du -h "$encrypted" | cut -f1)"
+          echo "Готово: ${name}.dump.gpg, ${size}, таблиц с данными: ${tables}"
+          {
+            echo "name=${name}"
+            echo "path=${encrypted}"
+            echo "size=${size}"
+            echo "tables=${tables}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Загрузить зашифрованную копию
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.dump.outputs.name }}
+          path: ${{ steps.dump.outputs.path }}
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Итог
+        env:
+          BACKUP_NAME: ${{ steps.dump.outputs.name }}
+          BACKUP_SIZE: ${{ steps.dump.outputs.size }}
+          TABLE_COUNT: ${{ steps.dump.outputs.tables }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Резервная копия базы готова"
+            echo ""
+            echo "| Параметр | Значение |"
+            echo "|---|---|"
+            echo "| Артефакт | \`${BACKUP_NAME}\` |"
+            echo "| Размер (зашифровано) | ${BACKUP_SIZE} |"
+            echo "| Таблиц с данными | ${TABLE_COUNT} |"
+            echo "| Сервер PostgreSQL | ${SERVER_VERSION:-неизвестно} |"
+            echo "| Хранится | 30 дней |"
+            echo ""
+            echo "Скачать: раздел **Artifacts** внизу этой страницы. Как расшифровать и восстановить: \`docs/backups.md\`."
+          } >> "$GITHUB_STEP_SUMMARY"

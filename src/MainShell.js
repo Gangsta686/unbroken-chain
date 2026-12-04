@@ -1,0 +1,78 @@
+// Signed-in app: five tabs plus pushed screens (top-up, security).
+// No navigation library: a tab id and an optional overlay route are enough here.
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
+import { TabBar } from './components/TabBar';
+import { TodayScreen } from './screens/TodayScreen';
+import { HabitsScreen } from './screens/HabitsScreen';
+import { BetScreen } from './screens/BetScreen';
+import { RatingScreen } from './screens/RatingScreen';
+import { ProfileScreen } from './screens/ProfileScreen';
+import { TopUpScreen } from './screens/TopUpScreen';
+import { SecurityScreen } from './screens/SecurityScreen';
+import { useSession } from './state/SessionContext';
+import { useData } from './state/DataContext';
+import { colors } from './theme';
+
+export function MainShell() {
+  const { t } = useSession();
+  const [tab, setTab] = useState('today');
+  const [overlay, setOverlay] = useState(null); // 'topup' | 'security' | null
+  const [isEditorOpen, setEditorOpen] = useState(false);
+
+  const { refreshProfile } = useData();
+  // Leaving top-up may happen before the payment is confirmed: re-read the balance.
+  const closeOverlay = useCallback(() => {
+    setOverlay(null);
+    refreshProfile();
+  }, [refreshProfile]);
+  const openTopUp = useCallback(() => setOverlay('topup'), []);
+  const openSecurity = useCallback(() => setOverlay('security'), []);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (overlay) {
+        closeOverlay();
+        return true;
+      }
+      if (tab !== 'today') {
+        setTab('today');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [overlay, tab, closeOverlay]);
+
+  if (overlay === 'topup') return <TopUpScreen onBack={closeOverlay} />;
+  if (overlay === 'security') return <SecurityScreen onBack={closeOverlay} />;
+
+  const screens = {
+    today: (
+      <TodayScreen
+        onOpenTopUp={openTopUp}
+        onOpenBet={() => setTab('bet')}
+        onAddHabit={() => {
+          setTab('habits');
+          setEditorOpen(true);
+        }}
+      />
+    ),
+    habits: <HabitsScreen isEditorOpen={isEditorOpen} onOpenEditor={() => setEditorOpen(true)} onCloseEditor={() => setEditorOpen(false)} />,
+    bet: <BetScreen onOpenTopUp={openTopUp} />,
+    rating: <RatingScreen isActive={tab === 'rating'} />,
+    profile: <ProfileScreen onOpenTopUp={openTopUp} onOpenSecurity={openSecurity} />,
+  };
+
+  return (
+    <View style={styles.fill}>
+      {screens[tab]}
+      <TabBar current={tab} onChange={setTab} t={t} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: colors.bg },
+});

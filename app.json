@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "Unbroken Chain",
+    "slug": "HabitForge",
+    "version": "1.1.0",
+    "scheme": "bellum",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "bundleIdentifier": "com.habitforge.app",
+      "supportsTablet": true,
+      "buildNumber": "2",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.habitforge.app",
+      "versionCode": 6,
+      "allowBackup": false,
+      "permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE"
+      ],
+      "icon": "./assets/icon.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-localization",
+      "expo-asset",
+      "expo-font",
+      "expo-notifications",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Unbroken Chain to unlock the app with Face ID."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "46d6a424-dccd-492b-9dd5-2ff0bb70a87f"
+      }
+    },
+    "owner": "david0401"
+  }
+}
