@@ -137,9 +137,18 @@ jobs:
         run: |
           set -euo pipefail
           err="${RUNNER_TEMP}/restore-err.txt"
+          # Схема public в базе уже есть (как и в любом проекте Supabase), поэтому из списка
+          # восстановления убираем только её CREATE SCHEMA; права на неё восстанавливаются.
+          docker exec "$PG_CONTAINER" sh -c \
+            'pg_restore --list /tmp/restore.dump > /tmp/all.list && grep -v " SCHEMA - public " /tmp/all.list > /tmp/restore.list'
+          removed="$(docker exec "$PG_CONTAINER" sh -c 'echo $(( $(wc -l < /tmp/all.list) - $(wc -l < /tmp/restore.list) ))')"
+          if [ "$removed" -ne 1 ]; then
+            echo "::error title=Неожиданный список копии::Ожидалась одна строка SCHEMA public, убрано строк: ${removed}."
+            exit 1
+          fi
           # Одна транзакция и остановка на первой ошибке: копия либо восстанавливается целиком, либо тест падает.
           if ! docker exec "$PG_CONTAINER" pg_restore --no-owner --exit-on-error --single-transaction \
-                -U postgres -d postgres /tmp/restore.dump 2> "$err"; then
+                --use-list=/tmp/restore.list -U postgres -d postgres /tmp/restore.dump 2> "$err"; then
             # Печатаем только строки самих ошибок: в строках DETAIL/CONTEXT могут быть данные пользователей.
             grep -E '^pg_restore: (error|warning)' "$err" | cut -c1-400 || true
             echo "::error title=Копия не восстановилась::pg_restore остановился на ошибке, текст - в логе выше."
@@ -226,4 +235,4 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           rm -f "${RUNNER_TEMP}/restore.dump"
-          docker exec "$PG_CONTAINER" rm -f /tmp/restore.dump || true
+          docker exec "$PG_CONTAINER" rm -f /tmp/restore.dump /tmp/all.list /tmp/restore.list || true
