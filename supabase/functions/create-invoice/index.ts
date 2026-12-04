@@ -1,5 +1,6 @@
 // Edge Function: create-invoice
-// Source copied from the deployed version 4 on 2026-11-27 (not redeployed since).
+// Based on the deployed version 4 (2026-11-27). Changed since then and NOT yet deployed:
+// no internal error details in responses, region validation, logged attach/update failures.
 //
 // POST /functions/v1/create-invoice
 //   Authorization: Bearer <user JWT>
@@ -96,6 +97,9 @@ Deno.serve(async (req) => {
   }
 
   const region = body.region ?? (currency === "RUB" ? "ru" : "eu");
+  if (!["ru", "eu", "global"].includes(region)) {
+    return json({ error: "unsupported_region" }, { status: 400 });
+  }
   const provider = pickProvider(region);
 
   const { amount: rubAmount, rate } = await convertToRub(amount, currency);
@@ -121,7 +125,8 @@ Deno.serve(async (req) => {
     p_raw_request: { provider, region, currency, amount } as any,
   });
 
-  if (rpcErr || !invoice) {
+  const invoiceRow = Array.isArray(invoice) ? invoice[0] : invoice;
+  if (rpcErr || !invoiceRow) {
     console.error("create_invoice_record failed", {
       code: rpcErr?.code ?? "no_row",
       message: rpcErr ? errorMessage(rpcErr.message) : "rpc returned no invoice",
@@ -129,7 +134,6 @@ Deno.serve(async (req) => {
     return json({ error: "db_insert_failed" }, { status: 500 });
   }
 
-  const invoiceRow = Array.isArray(invoice) ? invoice[0] : invoice;
   const orderId = String(invoiceRow.id);
   const callbackBase = env("PAYMENTS_WEBHOOK_BASE") ||
     `${SUPABASE_URL}/functions/v1/payments-webhook`;
@@ -165,11 +169,19 @@ Deno.serve(async (req) => {
       payUrl = inv.url;
     }
 
-    await admin.rpc("attach_provider_invoice", {
+    const { error: attachErr } = await admin.rpc("attach_provider_invoice", {
       p_invoice_id: invoiceRow.id,
       p_provider_invoice_id: providerInvoiceId,
       p_pay_url: payUrl,
     });
+    if (attachErr) {
+      // The provider invoice exists, so the user can still pay: the webhook finds it by order_id.
+      console.error("attach_provider_invoice failed", {
+        invoice: invoiceRow.id,
+        code: attachErr.code,
+        message: errorMessage(attachErr.message),
+      });
+    }
 
     return json({
       invoice_id: invoiceRow.id,
@@ -185,10 +197,13 @@ Deno.serve(async (req) => {
   } catch (e) {
     const message = errorMessage(e);
     console.error("provider invoice failed", { invoice: invoiceRow.id, provider, message });
-    await admin
+    const { error: markErr } = await admin
       .from("payment_invoices")
       .update({ status: "failed", raw_callback: { error: "provider_failed", message } as any })
       .eq("id", invoiceRow.id);
+    if (markErr) {
+      console.error("marking invoice failed did not work", { invoice: invoiceRow.id, message: errorMessage(markErr.message) });
+    }
     return json({ error: "provider_failed" }, { status: 502 });
   }
 });

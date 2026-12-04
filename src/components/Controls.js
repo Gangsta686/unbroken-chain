@@ -117,7 +117,7 @@ export function TextField({ label, value, onChangeText, error, style, onFocus, o
 
 const styles = StyleSheet.create({
   segment: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, backgroundColor: colors.soft },
-  segmentItem: { flex: 1, minHeight: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
+  segmentItem: { flex: 1, minHeight: 44, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   segmentSelected: {
     backgroundColor: colors.white,
     shadowColor: colors.shadow,

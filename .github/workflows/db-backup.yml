@@ -135,12 +135,13 @@ jobs:
           trap 'rm -f "$plain"' EXIT
 
           # Формат custom: уже сжат (gzip 9) и позволяет восстанавливать выборочно через pg_restore.
+          # Права (GRANT/REVOKE) сохраняем: на них держится защита денег (миграции 20261127*).
+          # Отбросить их можно при восстановлении, а вернуть в архив потом нельзя.
           if ! "$PG_BIN/pg_dump" \
                 --dbname="$SUPABASE_DB_URL" \
                 --schema=public \
                 --schema=auth \
                 --no-owner \
-                --no-privileges \
                 --format=custom \
                 --compress=9 \
                 --lock-wait-timeout=120s \

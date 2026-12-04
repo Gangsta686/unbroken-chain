@@ -148,24 +148,31 @@ if ($test -match 'postgres\.([a-z0-9]+):') { "ref проекта в строке
 
 Таблицы `auth` в новом проекте уже созданы самим Supabase, поэтому загружаем только данные. Служебную таблицу `schema_migrations` пропускаем: она в новом проекте уже заполнена.
 
+Таблицы в дампе идут по алфавиту (`identities` раньше `users` и т.п.), а внешние ключи `auth` проверяются сразу. Поэтому данные сначала выгружаются в SQL-файл, а загружаются с отключённой проверкой связей на время одной транзакции (так же делает официальный гайд Supabase по переносу проекта):
+
 ```powershell
 & "$pg\pg_restore.exe" --list --file all.list backup.dump
 Get-Content all.list |
   Where-Object { $_ -match ' (TABLE DATA|SEQUENCE SET) auth ' -and $_ -notmatch 'schema_migrations' } |
   Set-Content -Encoding ascii auth-data.list
 
-& "$pg\pg_restore.exe" --dbname $test --data-only --use-list auth-data.list `
-  --no-owner --no-privileges --single-transaction backup.dump
+& "$pg\pg_restore.exe" --data-only --use-list auth-data.list --file auth-data.sql backup.dump
+
+# Связи проверяются как обычно, как только транзакция закончилась.
+"SET session_replication_role = replica;" | Set-Content -Encoding ascii auth-pre.sql
+& "$pg\psql.exe" $test --single-transaction -v ON_ERROR_STOP=1 -f auth-pre.sql -f auth-data.sql
 ```
 
 ### 4. Затем таблицы и данные приложения (схема public)
 
 ```powershell
 & "$pg\pg_restore.exe" --dbname $test --schema=public `
-  --no-owner --no-privileges --single-transaction backup.dump
+  --no-owner --single-transaction backup.dump
 ```
 
 Порядок важен: сначала `auth`, потом `public`, потому что таблицы приложения ссылаются на пользователей.
+
+**Права доступа восстанавливаются вместе с таблицами — не добавляйте `--no-privileges`.** На этих правах держится защита денег: пользователи не могут сами менять баланс, опыт и итоги пари. Без них новая база выдала бы стандартные права Supabase, и пользователь смог бы изменить свой баланс.
 
 Благодаря `--single-transaction` каждый шаг либо проходит целиком, либо при любой ошибке не записывает ничего. Если появилась ошибка, ничего не исправляйте вручную: сохраните её текст и передайте разработчику.
 
@@ -175,12 +182,20 @@ Get-Content all.list |
 
 - **Table Editor**: таблицы на месте, количество строк похоже на рабочее;
 - **Authentication → Users**: пользователи на месте;
-- **Database → Policies**: политики RLS на месте.
+- **Database → Policies**: политики RLS на месте;
+- **SQL Editor** — обязательная проверка защиты денег. Запрос должен вернуть `false` в обеих колонках:
+
+  ```sql
+  select has_column_privilege('authenticated', 'public.profiles', 'balance', 'UPDATE') as balance_writable,
+         has_function_privilege('authenticated', 'public.admin_top_up(text, integer)', 'EXECUTE') as top_up_callable;
+  ```
+
+  Если хоть где-то `true`, **не пускайте пользователей** в этот проект: заново примените блоки `revoke`/`grant` из файлов `supabase/migrations/20261127170000_security_hardening.sql` и `supabase/migrations/20261127200000_server_money.sql` и повторите проверку.
 
 ### 6. Уберите за собой
 
 ```powershell
-Remove-Item backup.dump, all.list, auth-data.list
+Remove-Item backup.dump, all.list, auth-data.list, auth-data.sql, auth-pre.sql
 Remove-Item backup.sql -ErrorAction SilentlyContinue
 ```
 
@@ -201,7 +216,7 @@ Remove-Item backup.sql -ErrorAction SilentlyContinue
   - файлы из Supabase Storage (картинки и т.п.) и схема `storage`;
   - настройки проекта: провайдеры входа, SMTP, URL-адреса, ключи API;
   - Edge Functions и их секреты (код функций лежит в репозитории в `supabase/functions`);
-  - права доступа (`GRANT`) и владельцы объектов: в новом проекте Supabase выдаёт стандартные права сам;
+  - владельцы объектов (при восстановлении всё принадлежит пользователю `postgres`); права доступа `GRANT`/`REVOKE` в копию **входят**;
   - другие схемы (`extensions`, `cron`, `realtime` и т.д.).
 - **Если потерять фразу-пароль**, все копии станут бесполезны. Если сменить фразу в секретах, старые копии по-прежнему расшифровываются **старой** фразой.
 - **Если сменить пароль базы в Supabase**, обновите секрет `SUPABASE_DB_URL`, иначе бэкапы начнут падать.

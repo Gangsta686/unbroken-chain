@@ -5,12 +5,10 @@ import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../components/AppText';
 import { SectionTitle } from '../components/Layout';
-import { addDays } from '../../lib/streak';
-import { isoWeekday, isRequiredOn } from '../../lib/habits';
+import { HEAT_WEEKS, countedDays, heatmapWeeks } from '../../lib/heatmap';
 import { ACHIEVEMENTS } from '../../lib/achievements';
 import { categoryColors, colors, heatColors, radius, space } from '../theme';
 
-const HEAT_WEEKS = 13;
 const HEAT_LABEL_ROWS = [0, 2, 4]; // Mon, Wed, Fri
 const LABEL_MAX_SCALE = 1.2;
 const BADGE_PASTELS = [colors.mint, categoryColors.health.pastel, categoryColors.sport.pastel, colors.blue, colors.violet];
@@ -74,49 +72,19 @@ export function StatTiles({ items }) {
 const HEAT_LEVEL_STYLES = heatColors.map((c) => Object.freeze({ backgroundColor: c }));
 const HEAT_FUTURE = Object.freeze({ backgroundColor: 'transparent', borderColor: heatColors[0] });
 
-/** How many habits were done on each day. */
-function doneCountByDay(completions) {
-  const byDay = new Map();
-  for (const c of completions ?? []) {
-    if (!c || (c.status ?? 'done') !== 'done') continue;
-    const ids = byDay.get(c.done_date) ?? new Set();
-    ids.add(String(c.habit_id));
-    byDay.set(c.done_date, ids);
-  }
-  return byDay;
-}
-
-/** 0 nothing, 1 under half of the required habits, 2 half or more, 3 the day counted. */
-function heatLevel(key, counted, byDay, habits) {
-  if (counted.has(key)) return 3;
-  const done = byDay.get(key)?.size ?? 0;
-  if (done === 0) return 0;
-  const required = habits.filter((h) => isRequiredOn(h, key)).length;
-  return required > 0 && done * 2 >= required ? 2 : 1;
-}
-
-function buildWeeks(todayKey, completeKeys, completions, habits) {
-  const counted = new Set(completeKeys);
-  const byDay = doneCountByDay(completions);
-  const lastMonday = addDays(todayKey, 1 - isoWeekday(todayKey));
-  const firstMonday = addDays(lastMonday, -7 * (HEAT_WEEKS - 1));
-  return Array.from({ length: HEAT_WEEKS }, (_, w) =>
-    Array.from({ length: 7 }, (__, d) => {
-      const key = addDays(firstMonday, w * 7 + d);
-      if (key > todayKey) return { key, level: -1 };
-      return { key, level: heatLevel(key, counted, byDay, habits ?? []) };
-    })
-  );
-}
-
 /** Bordered activity card: 13 week columns × 7 weekday rows, today outlined, future days empty. */
 export function Heatmap({ t, todayKey, completeKeys, completions, habits }) {
-  const weeks = useMemo(() => buildWeeks(todayKey, completeKeys, completions, habits), [todayKey, completeKeys, completions, habits]);
+  // Levels come from lib/heatmap.js: only habits required that day count, flexible ones never do.
+  const weeks = useMemo(
+    () => heatmapWeeks({ todayKey, completeKeys, completions, habits, weeks: HEAT_WEEKS }),
+    [todayKey, completeKeys, completions, habits]
+  );
   const names = t.list('weekdays.short');
+  const countedLabel = `${t('profile.activity')}, ${t('profile.activityHint')}: ${t('common.days', { count: countedDays(weeks) })}`;
   return (
     <View style={styles.activity}>
       <SectionTitle size="md" title={t('profile.activity')} right={t('profile.activityHint')} />
-      <View accessible accessibilityRole="image" accessibilityLabel={`${t('profile.activity')}: ${completeKeys.length}`} style={styles.heatRow}>
+      <View accessible accessibilityRole="image" accessibilityLabel={countedLabel} style={styles.heatRow}>
         <View style={styles.heatLabels}>
           {names.map((n, d) => (
             <View key={n} style={styles.heatLabelCell}>

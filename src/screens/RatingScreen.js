@@ -44,11 +44,12 @@ export function RatingScreen({ isActive }) {
       <View style={styles.list}>
         {rows.map((row, i) => {
           const isMe = row.user_id === user?.id;
+          const wins = Number(row.wins) > 0 ? `, ${t('rating.wins', { count: Number(row.wins) })}` : '';
           return (
             <View
               key={row.user_id}
               accessible
-              accessibilityLabel={`${i + 1}. ${row.display_name}${isMe ? `, ${t('rating.you')}` : ''}. ${t('rating.line', { level: row.level, xp: row.xp })}`}
+              accessibilityLabel={`${i + 1}. ${row.display_name}${isMe ? `, ${t('rating.you')}` : ''}. ${t('rating.line', { level: row.level, xp: row.xp })}${wins}`}
               style={[styles.row, isMe && styles.meRow]}
             >
               <AppText variant="bodyStrong" weight={800} color={i < 3 ? colors.amberDark : colors.text2} style={styles.rank}>

@@ -22,7 +22,8 @@ const DAY_LOOK = {
   done: { bg: colors.green, border: colors.green, fg: colors.white, icon: 'checkmark', iconSize: 18 },
   missed: { bg: colors.red, border: colors.red, fg: colors.white, icon: 'close', iconSize: 17 },
   today: { bg: colors.white, border: colors.text, fg: colors.text },
-  upcoming: { bg: colors.faint, border: 'transparent', fg: colors.text2 },
+  // Digit in text color: text2 on this faint fill is under 4.5:1 on grey and mint cards.
+  upcoming: { bg: colors.faint, border: 'transparent', fg: colors.text },
 };
 
 /**
