@@ -2,8 +2,9 @@
 # Как включить, скачать и восстановить: docs/backups.md
 #
 # Нужны секреты репозитория (Settings -> Secrets and variables -> Actions):
-#   SUPABASE_DB_URL    - строка подключения Session pooler (порт 5432)
-#   BACKUP_PASSPHRASE  - фраза-пароль для шифрования (храните отдельно от GitHub)
+#   SUPABASE_DB_PASSWORD - пароль базы данных (адрес Session pooler workflow подставит сам)
+#                          или, по-старому, SUPABASE_DB_URL - полная строка Session pooler (порт 5432)
+#   BACKUP_PASSPHRASE    - фраза-пароль для шифрования (храните отдельно от GitHub)
 
 name: Резервная копия БД
 
@@ -37,9 +38,13 @@ jobs:
       PGSSLMODE: require
       PGCONNECT_TIMEOUT: '20'
       PGAPPNAME: github-actions-db-backup
+      # Проект Supabase: из них workflow сам собирает подключение к Session pooler.
+      SUPABASE_PROJECT_REF: ekrxjbdkkkplxsnmmcgo
+      SUPABASE_REGION: eu-west-1
     steps:
       - name: Проверить секреты
         env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
@@ -47,8 +52,8 @@ jobs:
           fail() { echo "::error title=$1::$2"; exit 1; }
 
           missing=0
-          if [ -z "${SUPABASE_DB_URL:-}" ]; then
-            echo "::error title=Нет секрета SUPABASE_DB_URL::Добавьте секрет SUPABASE_DB_URL (строка Session pooler из Supabase) в Settings -> Secrets and variables -> Actions. Подробно: docs/backups.md"
+          if [ -z "${SUPABASE_DB_PASSWORD:-}" ] && [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "::error title=Нет пароля базы::Добавьте секрет SUPABASE_DB_PASSWORD (пароль базы данных Supabase) в Settings -> Secrets and variables -> Actions. Подробно: docs/backups.md"
             missing=1
           fi
           if [ -z "${BACKUP_PASSPHRASE:-}" ]; then
@@ -57,6 +62,23 @@ jobs:
           fi
           [ "$missing" -eq 0 ] || exit 1
 
+          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
+            fail "Короткая BACKUP_PASSPHRASE" "Фраза-пароль должна быть не короче 20 символов."
+          fi
+          case "$BACKUP_PASSPHRASE" in
+            *$'\n'*|*$'\r'*) fail "Неверная BACKUP_PASSPHRASE" "Фраза-пароль должна быть одной строкой без перевода строки в конце." ;;
+          esac
+
+          if [ -n "${SUPABASE_DB_PASSWORD:-}" ]; then
+            case "$SUPABASE_DB_PASSWORD" in
+              *$'\n'*|*$'\r'*) fail "Неверный SUPABASE_DB_PASSWORD" "Пароль должен быть одной строкой без перевода строки." ;;
+            esac
+            echo "DB_MODE=password" >> "$GITHUB_ENV"
+            echo "Секреты на месте (пароль базы)."
+            exit 0
+          fi
+
+          # Запасной вариант: полная строка подключения.
           # Маскируем пароль из строки подключения отдельно: целиком строка и так скрыта,
           # но в сообщениях об ошибках libpq могут появиться её фрагменты.
           rest="${SUPABASE_DB_URL#*://}"
@@ -75,14 +97,8 @@ jobs:
             *:6543/*|*:6543) fail "Нужен Session pooler" "Порт 6543 - это Transaction pooler, pg_dump через него не работает. Возьмите строку Session pooler (порт 5432)." ;;
             *@db.*.supabase.co*) fail "Нужен Session pooler" "Прямое подключение db.<ref>.supabase.co работает только по IPv6, а у GitHub Actions его нет. Возьмите строку Session pooler." ;;
           esac
-
-          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
-            fail "Короткая BACKUP_PASSPHRASE" "Фраза-пароль должна быть не короче 20 символов."
-          fi
-          case "$BACKUP_PASSPHRASE" in
-            *$'\n'*|*$'\r'*) fail "Неверная BACKUP_PASSPHRASE" "Фраза-пароль должна быть одной строкой без перевода строки в конце." ;;
-          esac
-          echo "Секреты на месте."
+          echo "DB_MODE=url" >> "$GITHUB_ENV"
+          echo "Секреты на месте (строка подключения)."
 
       - name: Установить клиент PostgreSQL 17 (репозиторий PGDG)
         run: |
@@ -102,11 +118,36 @@ jobs:
       - name: Проверить подключение (заодно не даёт проекту уснуть)
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          if ! server_version="$("$PG_BIN/psql" --dbname="$SUPABASE_DB_URL" --no-psqlrc --quiet \
-                --tuples-only --no-align --set=ON_ERROR_STOP=1 \
-                --command="select current_setting('server_version')")"; then
+          query() {
+            "$PG_BIN/psql" "$@" --no-psqlrc --quiet --tuples-only --no-align --set=ON_ERROR_STOP=1 \
+              --command="select current_setting('server_version')"
+          }
+          server_version=""
+          if [ "$DB_MODE" = "password" ]; then
+            # Пароль передаётся через переменную PGPASSWORD, а не в командной строке.
+            # У Supabase два кластера пулера в регионе; проект живёт на одном из них.
+            export PGUSER="postgres.${SUPABASE_PROJECT_REF}" PGDATABASE=postgres PGPORT=5432
+            for host in "aws-0-${SUPABASE_REGION}.pooler.supabase.com" "aws-1-${SUPABASE_REGION}.pooler.supabase.com"; do
+              if server_version="$(PGHOST="$host" query 2> "${RUNNER_TEMP}/psql-err.txt")"; then
+                echo "PGHOST=${host}" >> "$GITHUB_ENV"
+                echo "Подключение через ${host}"
+                break
+              fi
+              echo "Через ${host} не вышло: $(head -c 300 "${RUNNER_TEMP}/psql-err.txt")"
+              server_version=""
+            done
+            if [ -z "$server_version" ]; then
+              if grep -qi 'password authentication failed' "${RUNNER_TEMP}/psql-err.txt"; then
+                echo "::error title=Неверный пароль базы::Supabase не принял SUPABASE_DB_PASSWORD. Сбросьте пароль базы (Project Settings -> Database -> Reset database password) и обновите секрет."
+              else
+                echo "::error title=Нет подключения к базе::Не удалось подключиться к Session pooler. Проверьте, не приостановлен ли проект в панели Supabase."
+              fi
+              exit 1
+            fi
+          elif ! server_version="$(query --dbname="$SUPABASE_DB_URL")"; then
             echo "::error title=Нет подключения к базе::Проверьте SUPABASE_DB_URL (Session pooler, порт 5432, верный пароль) и не приостановлен ли проект в панели Supabase."
             exit 1
           fi
@@ -122,10 +163,18 @@ jobs:
         id: dump
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
           umask 077
+          # Подключение: в режиме пароля - через переменные libpq (PGHOST найден на прошлом шаге).
+          conn=()
+          if [ "$DB_MODE" = "password" ]; then
+            export PGUSER="postgres.${SUPABASE_PROJECT_REF}" PGDATABASE=postgres PGPORT=5432
+          else
+            conn=(--dbname="$SUPABASE_DB_URL")
+          fi
           name="unbroken-chain-db-$(date -u +%Y-%m-%d_%H%MZ)"
           out_dir="${RUNNER_TEMP}/db-backup"
           mkdir -p "$out_dir"
@@ -138,7 +187,7 @@ jobs:
           # Права (GRANT/REVOKE) сохраняем: на них держится защита денег (миграции 20261127*).
           # Отбросить их можно при восстановлении, а вернуть в архив потом нельзя.
           if ! "$PG_BIN/pg_dump" \
-                --dbname="$SUPABASE_DB_URL" \
+                "${conn[@]}" \
                 --schema=public \
                 --schema=auth \
                 --no-owner \
