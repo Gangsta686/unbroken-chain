@@ -1,6 +1,6 @@
 // Edge Function: create-invoice
-// Based on the deployed version 4 (2026-11-27). Changed since then and NOT yet deployed:
-// no internal error details in responses, region validation, logged attach/update failures.
+// Deployed 2026-12-05 (replaces the 2026-11-27 version): no internal error details in
+// responses, region validation, logged attach/update failures, empty-RPC-result guard.
 //
 // POST /functions/v1/create-invoice
 //   Authorization: Bearer <user JWT>
