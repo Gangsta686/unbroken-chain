@@ -1,6 +1,7 @@
 // Edge Function: create-invoice
-// Deployed 2026-12-05 (replaces the 2026-11-27 version): no internal error details in
-// responses, region validation, logged attach/update failures, empty-RPC-result guard.
+// Version 6 (2026-12-05): no internal error details in responses, region validation,
+// logged attach/update failures, empty-RPC-result guard.
+// Version 7: no invoice without a trustworthy exchange rate (fx_unavailable, 503).
 //
 // POST /functions/v1/create-invoice
 //   Authorization: Bearer <user JWT>
@@ -102,7 +103,15 @@ Deno.serve(async (req) => {
   }
   const provider = pickProvider(region);
 
-  const { amount: rubAmount, rate } = await convertToRub(amount, currency);
+  // No trustworthy exchange rate: create no invoice rather than credit a wrong balance.
+  let rubAmount: number;
+  let rate: number;
+  try {
+    ({ amount: rubAmount, rate } = await convertToRub(amount, currency));
+  } catch (e) {
+    console.error("exchange rate unavailable", { currency, message: errorMessage(e) });
+    return json({ error: "fx_unavailable" }, { status: 503 });
+  }
   const balanceMinor = Math.floor(rubAmount * 100);
 
   if (balanceMinor < 100) {
