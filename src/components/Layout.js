@@ -5,9 +5,9 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors, radius, SCREEN_PADDING, space, TAB_BAR_HEIGHT } from '../theme';
+import { colors, PRESS_SCALE, radius, SCREEN_PADDING, space, TAB_BAR_HEIGHT } from '../theme';
 
-const DEFAULT_GAP = 14;
+const DEFAULT_GAP = space.lg;
 
 /** Scrollable screen body that clears the status bar and the tab bar. `gap` is the space between blocks. */
 export function Screen({ children, onRefresh, isRefreshing = false, hasTabBar = true, gap = DEFAULT_GAP }) {
@@ -27,10 +27,10 @@ export function Screen({ children, onRefresh, isRefreshing = false, hasTabBar = 
   );
 }
 
-/** Large screen title; `isSpaced` adds the extra 6px the Today mockup has under its header. */
-export function ScreenHeader({ title, subtitle, eyebrow, right, isSpaced = false }) {
+/** Page title with an optional line above (`eyebrow`) or below (`subtitle`) and an action on the right. */
+export function ScreenHeader({ title, subtitle, eyebrow, right }) {
   return (
-    <View style={[styles.header, isSpaced && styles.headerSpaced]}>
+    <View style={styles.header}>
       <View style={styles.headerText}>
         {eyebrow ? (
           <AppText variant="label" weight={400} color={colors.text2}>
@@ -51,28 +51,36 @@ export function ScreenHeader({ title, subtitle, eyebrow, right, isSpaced = false
   );
 }
 
-export function Card({ children, color = colors.block, style, accessibilityLabel }) {
+/** White card with a hairline. Pass `color` only for the few surfaces that mean something (the bet). */
+export function Card({ children, color = colors.surface, style, accessibilityLabel }) {
+  const hasLine = color === colors.surface;
   return (
-    <View accessibilityLabel={accessibilityLabel} style={[styles.card, { backgroundColor: color }, style]}>
+    <View accessibilityLabel={accessibilityLabel} style={[styles.card, hasLine && styles.cardLine, { backgroundColor: color }, style]}>
       {children}
     </View>
   );
 }
 
-const TITLE_VARIANTS = { lg: 'h2', md: 'section', sm: 'h3' };
+const TITLE_VARIANTS = { lg: 'h2', md: 'h3', sm: 'label' };
 
 /**
  * Section heading with an optional note on the right.
  * @param {{title: string, right?: string, size?: 'lg'|'md'|'sm', style?: object}} props
  */
 export function SectionTitle({ title, right, size = 'lg', style }) {
+  const isSmall = size === 'sm';
   return (
     <View style={[styles.sectionTitle, style]}>
-      <AppText variant={TITLE_VARIANTS[size] ?? 'h2'} accessibilityRole="header" style={styles.sectionText}>
+      <AppText
+        variant={TITLE_VARIANTS[size] ?? 'h2'}
+        color={isSmall ? colors.text2 : colors.text}
+        accessibilityRole="header"
+        style={styles.sectionText}
+      >
         {title}
       </AppText>
       {right ? (
-        <AppText variant={size === 'lg' ? 'label' : 'meta'} weight={400} color={colors.text2}>
+        <AppText variant="meta" color={colors.text2} isNumeric>
           {right}
         </AppText>
       ) : null}
@@ -80,31 +88,31 @@ export function SectionTitle({ title, right, size = 'lg', style }) {
   );
 }
 
-/** Rounded frame around settings rows (Profile, Security). */
+/** White frame around settings rows (Profile, Security). */
 export function ListGroup({ children, style }) {
   return <View style={[styles.group, style]}>{children}</View>;
 }
 
 /**
  * Row in a settings-style list. Pass `onPress` for a link, `switchValue` for a toggle.
- * With `iconTint` the icon sits on a pastel tile (Security); without it the icon is bare (sheets);
+ * With `iconTint` the icon sits on a neutral tile (Security); without it the icon is bare (sheets);
  * without `icon` the row is the compact text-only kind (Profile settings).
  */
 export function ListRow({ icon, iconTint, title, hint, value, onPress, switchValue, onSwitch, isDanger = false, isFirst = false }) {
   const hasTile = Boolean(icon && iconTint);
-  const tint = isDanger ? (hasTile ? colors.redText : colors.red) : colors.text;
+  const tint = isDanger ? colors.redText : colors.text;
   const iconNode = hasTile ? (
-    <View style={[styles.iconTile, { backgroundColor: iconTint }]}>
-      <Ionicons name={icon} size={20} color={tint} />
+    <View style={styles.iconTile}>
+      <Ionicons name={icon} size={18} color={isDanger ? colors.redText : colors.text2} />
     </View>
   ) : icon ? (
-    <Ionicons name={icon} size={22} color={tint} />
+    <Ionicons name={icon} size={18} color={isDanger ? colors.redText : colors.text2} />
   ) : null;
   const body = (
     <>
       {iconNode}
       <View style={styles.rowText}>
-        <AppText variant="bodyStrong" weight={icon ? 600 : 500} color={tint}>
+        <AppText variant="bodyStrong" weight={icon ? 500 : 400} color={tint}>
           {title}
         </AppText>
         {hint ? (
@@ -123,11 +131,11 @@ export function ListRow({ icon, iconTint, title, hint, value, onPress, switchVal
           value={switchValue}
           onValueChange={onSwitch}
           accessibilityLabel={title}
-          trackColor={{ true: colors.green, false: colors.dashed }}
+          trackColor={{ true: colors.green, false: colors.border }}
           thumbColor={colors.white}
         />
       ) : null}
-      {onPress && switchValue === undefined ? <Ionicons name="chevron-forward" size={18} color={colors.text2} /> : null}
+      {onPress && switchValue === undefined ? <Ionicons name="chevron-forward" size={18} color={colors.muted} /> : null}
     </>
   );
   const rowStyle = [styles.row, hasTile ? styles.rowTall : styles.rowCompact, !isFirst && styles.rowBorder];
@@ -144,14 +152,15 @@ export function ListRow({ icon, iconTint, title, hint, value, onPress, switchVal
   );
 }
 
-export function EmptyState({ title, text, color = colors.mint, textColor = colors.greenText }) {
+/** Calm empty state on a dashed frame. */
+export function EmptyState({ title, text }) {
   return (
-    <View style={[styles.empty, { backgroundColor: color }]}>
+    <View style={styles.empty}>
       <AppText variant="h3" style={styles.center}>
         {title}
       </AppText>
       {text ? (
-        <AppText variant="body" color={textColor} style={styles.center}>
+        <AppText variant="body" color={colors.text2} style={styles.center}>
           {text}
         </AppText>
       ) : null}
@@ -159,16 +168,18 @@ export function EmptyState({ title, text, color = colors.mint, textColor = color
   );
 }
 
+/** Balance in the Today header: a quiet bordered button that opens top-up. */
 export function BalancePill({ amountText, onPress, label }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
+      hitSlop={4}
+      style={({ pressed }) => [styles.balance, pressed && styles.balancePressed]}
     >
-      <Ionicons name="wallet-outline" size={18} color={colors.text} />
-      <AppText variant="body" weight={700}>
+      <Ionicons name="wallet-outline" size={18} color={colors.text2} />
+      <AppText variant="label" isNumeric>
         {amountText}
       </AppText>
     </Pressable>
@@ -178,30 +189,41 @@ export function BalancePill({ amountText, onPress, label }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: SCREEN_PADDING },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  headerSpaced: { marginBottom: 6 },
-  headerText: { flex: 1, gap: 2 },
-  card: { borderRadius: radius.xl, padding: space.xl, gap: space.lg },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, marginBottom: space.xs },
+  headerText: { flex: 1, gap: space.xs },
+  card: { borderRadius: radius.lg, padding: space.xl, gap: space.lg },
+  cardLine: { borderWidth: 1, borderColor: colors.line },
   sectionTitle: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm },
   sectionText: { flexShrink: 1 },
-  group: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.line, paddingHorizontal: space.lg },
+  group: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, paddingHorizontal: space.lg },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.sm },
   rowTall: { minHeight: 64, gap: space.md },
-  rowCompact: { minHeight: 56, gap: 14 },
+  rowCompact: { minHeight: 56, gap: space.md },
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.line },
   rowPressed: { opacity: 0.6 },
   rowText: { flex: 1, gap: 2 },
-  iconTile: { width: 36, height: 36, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
-  empty: { borderRadius: radius.card, paddingVertical: space.xxl, paddingHorizontal: space.lg, alignItems: 'center', gap: 6 },
-  center: { textAlign: 'center' },
-  pill: {
-    minHeight: 44,
+  iconTile: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
+  empty: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.border,
+    paddingVertical: space.xxl,
     paddingHorizontal: space.lg,
-    borderRadius: 22,
-    backgroundColor: colors.pill,
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  center: { textAlign: 'center' },
+  balance: {
+    minHeight: 44,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
   },
-  pillPressed: { backgroundColor: colors.pressedSoft, transform: [{ scale: 0.96 }] },
+  balancePressed: { backgroundColor: colors.raised, transform: [{ scale: PRESS_SCALE }] },
 });

@@ -49,9 +49,9 @@ export function HabitsScreen({ isEditorOpen, onOpenEditor, onCloseEditor }) {
   };
 
   const emptyNode = () => {
-    if (habits.length === 0) return <EmptyState title={t('habits.emptyTitle')} text={t('habits.emptyText')} color={colors.block} textColor={colors.text2} />;
+    if (habits.length === 0) return <EmptyState title={t('habits.emptyTitle')} text={t('habits.emptyText')} />;
     if (filter === 'left' && leftList.length === 0) return <EmptyState title={t('habits.allDoneTitle')} text={t('habits.allDoneText')} />;
-    if (filter === 'done' && doneList.length === 0) return <EmptyState title={t('habits.emptyTitle')} text={t('habits.noneDoneText')} color={colors.block} textColor={colors.text2} />;
+    if (filter === 'done' && doneList.length === 0) return <EmptyState title={t('habits.emptyTitle')} text={t('habits.noneDoneText')} />;
     return null;
   };
 
@@ -60,7 +60,7 @@ export function HabitsScreen({ isEditorOpen, onOpenEditor, onCloseEditor }) {
       <ScreenHeader
         title={t('habits.title')}
         subtitle={t('common.habits', { count: habits.length })}
-        right={<IconButton icon="add" label={t('habits.add')} onPress={onOpenEditor} variant="primary" iconSize={26} />}
+        right={<IconButton icon="add" label={t('habits.add')} onPress={onOpenEditor} variant="primary" iconSize={22} />}
       />
 
       <View accessibilityRole="tablist" style={styles.days}>
@@ -81,10 +81,10 @@ export function HabitsScreen({ isEditorOpen, onOpenEditor, onCloseEditor }) {
                 d.isFuture && styles.dayFuture,
               ]}
             >
-              <AppText variant="small" color={selected ? colors.white : colors.text2}>
+              <AppText variant="small" color={selected ? colors.onInk : colors.text2}>
                 {names[d.index]}
               </AppText>
-              <AppText variant="h3" color={selected ? colors.white : colors.text}>
+              <AppText variant="h3" color={selected ? colors.onInk : colors.text} isNumeric>
                 {Number(d.key.slice(8))}
               </AppText>
               {/* The dot marks today, as in the mockup, so it stays findable when another day is picked. */}
@@ -151,13 +151,13 @@ export function HabitsScreen({ isEditorOpen, onOpenEditor, onCloseEditor }) {
 }
 
 const styles = StyleSheet.create({
-  days: { flexDirection: 'row', gap: 4 },
-  day: { flex: 1, minHeight: 66, paddingVertical: 6, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  days: { flexDirection: 'row', gap: space.xs },
+  day: { flex: 1, minHeight: 64, paddingVertical: space.sm, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: 2 },
   daySelected: { backgroundColor: colors.text },
-  dayPressed: { backgroundColor: colors.soft },
+  dayPressed: { backgroundColor: colors.raised },
   dayFuture: { opacity: 0.45 },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: 'transparent' },
+  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
   dotToday: { backgroundColor: colors.text },
-  dotOnDark: { backgroundColor: colors.white },
-  list: { gap: 10 },
+  dotOnDark: { backgroundColor: colors.onInk },
+  list: { gap: space.sm },
 });

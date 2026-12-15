@@ -11,7 +11,7 @@ import { colors, radius, SCREEN_PADDING, space } from '../theme';
 function Logo() {
   return (
     <View style={styles.logo}>
-      <Ionicons name="link" size={34} color={colors.greenDark} />
+      <Ionicons name="link" size={28} color={colors.greenText} />
     </View>
   );
 }
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
   },
   cover: { justifyContent: 'center', alignItems: 'center' },
   center: { alignItems: 'center', gap: space.md },
-  logo: { width: 72, height: 72, borderRadius: radius.lg, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 64, height: 64, borderRadius: radius.lg, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
   text: { textAlign: 'center' },
   actions: { gap: space.md },
 });

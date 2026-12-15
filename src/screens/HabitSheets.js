@@ -10,7 +10,7 @@ import { Sheet } from '../components/Sheet';
 import { TimeStepper } from '../components/TimeStepper';
 import { CATEGORY_IDS, FREQUENCY_IDS, PRIORITY_IDS, TITLE_MAX_LENGTH } from '../../lib/habits';
 import { PRIORITY_XP } from '../../lib/xp';
-import { categoryColors, colors, space } from '../theme';
+import { categoryColor, colors, space } from '../theme';
 import { formatTime } from '../format';
 
 const DEFAULT_REMINDER = Object.freeze({ enabled: false, hour: 9, minute: 0 });
@@ -27,14 +27,14 @@ function ReminderEditor({ t, reminder, onChange }) {
   return (
     <View style={styles.gap}>
       <View style={styles.switchRow}>
-        <AppText variant="bodyStrong" weight={600}>
+        <AppText variant="bodyStrong" weight={400}>
           {t('editor.reminder')}
         </AppText>
         <Switch
           accessibilityLabel={t('editor.reminder')}
           value={reminder.enabled}
           onValueChange={(enabled) => onChange({ ...reminder, enabled })}
-          trackColor={{ true: colors.green, false: colors.dashed }}
+          trackColor={{ true: colors.green, false: colors.border }}
           thumbColor={colors.white}
         />
       </View>
@@ -93,7 +93,7 @@ export function HabitEditorSheet({ isOpen, onClose, onCreate, t }) {
         label={t('editor.category')}
         value={category}
         onChange={setCategory}
-        options={CATEGORY_IDS.map((id) => ({ id, label: t(`categories.${id}`), tint: categoryColors[id].pastel }))}
+        options={CATEGORY_IDS.map((id) => ({ id, label: t(`categories.${id}`), dot: categoryColor(id) }))}
       />
       <AppText variant="label">
         {t('editor.frequency')}
@@ -170,6 +170,6 @@ export function HabitActionsSheet({ habit, onClose, onDelete, onReminderChange, 
 
 const styles = StyleSheet.create({
   gap: { gap: space.md },
-  switchRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  switchRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   submit: { marginTop: space.sm },
 });

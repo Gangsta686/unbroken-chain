@@ -8,9 +8,9 @@ const ToastContext = createContext({ showToast: () => {} });
 
 const DURATION_MS = 3200;
 const KIND_STYLES = {
-  success: { backgroundColor: colors.mint, color: colors.greenText },
-  error: { backgroundColor: colors.rose, color: colors.redText },
-  info: { backgroundColor: colors.text, color: colors.white },
+  success: { backgroundColor: colors.greenSoft, color: colors.greenText },
+  error: { backgroundColor: colors.redSoft, color: colors.redText },
+  info: { backgroundColor: colors.text, color: colors.onInk },
 };
 
 export function ToastProvider({ children }) {

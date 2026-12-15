@@ -16,9 +16,9 @@ import { formatWeekRange, rub } from '../format';
 const HEADER_BUTTON = 44;
 
 const STATUS_LOOK = {
-  in_progress: { bg: colors.blue, fg: colors.blueText, key: 'bet.statusIn' },
-  success: { bg: colors.mint, fg: colors.greenDark, key: 'bet.statusWon' },
-  fail: { bg: colors.rose, fg: colors.redText, key: 'bet.statusLost' },
+  in_progress: { dot: colors.muted, fg: colors.text2, key: 'bet.statusIn' },
+  success: { dot: colors.green, fg: colors.greenText, key: 'bet.statusWon' },
+  fail: { dot: colors.red, fg: colors.redText, key: 'bet.statusLost' },
 };
 
 export function BetScreen({ onOpenTopUp }) {
@@ -39,9 +39,9 @@ export function BetScreen({ onOpenTopUp }) {
   // A player in this week can already sign up for the next one (from Tuesday on).
   const canJoinNext = !bet.me || bet.joinWeek !== bet.currentWeek;
   const nextWeekCard = bet.upcoming ? (
-    <Card color={colors.amber}>
+    <Card>
       <AppText variant="h2">{t('bet.upcomingTitle', { range: formatWeekRange(t, bet.upcoming.weekStart) })}</AppText>
-      <AppText variant="body" color={colors.amberText}>
+      <AppText variant="body" color={colors.text2}>
         {t('bet.upcomingText')}
       </AppText>
     </Card>
@@ -62,9 +62,9 @@ export function BetScreen({ onOpenTopUp }) {
   const weekly = (
     <View style={styles.stack}>
       {bet.toSettle ? (
-        <Card color={colors.blue}>
+        <Card>
           <AppText variant="h2">{t('bet.settleTitle', { range: formatWeekRange(t, bet.toSettle.weekStart) })}</AppText>
-          <AppText variant="body" color={colors.textOnPastel}>
+          <AppText variant="body" color={colors.text2}>
             {t('bet.settleText')}
           </AppText>
           <Button label={t('bet.settle')} onPress={settle} isLoading={bet.busy} />
@@ -104,29 +104,34 @@ export function BetScreen({ onOpenTopUp }) {
   const history = (
     <View style={styles.stack}>
       {bet.myBets.length === 0 ? (
-        <EmptyState title={t('bet.historyEmpty')} color={colors.block} />
+        <EmptyState title={t('bet.historyEmpty')} />
       ) : (
-        bet.myBets.map((b) => {
-          const look = STATUS_LOOK[b.status] ?? STATUS_LOOK.in_progress;
-          return (
-            <View key={b.id} style={[styles.item, { backgroundColor: look.bg }]}>
-              <View style={styles.flex}>
-                <AppText variant="h3">{formatWeekRange(t, b.weekStart)}</AppText>
-                <AppText variant="label" weight={400} color={colors.textOnPastel}>
-                  {b.status === 'success' ? t('bet.payoutLine', { amount: rub(b.payout) }) : b.name}
-                </AppText>
+        <View style={styles.group}>
+          {bet.myBets.map((b, i) => {
+            const look = STATUS_LOOK[b.status] ?? STATUS_LOOK.in_progress;
+            return (
+              <View key={b.id} style={[styles.item, i > 0 && styles.itemBorder]}>
+                <View style={styles.flex}>
+                  <AppText variant="bodyStrong">{formatWeekRange(t, b.weekStart)}</AppText>
+                  <AppText variant="meta" color={colors.text2} isNumeric>
+                    {b.status === 'success' ? t('bet.payoutLine', { amount: rub(b.payout) }) : b.name}
+                  </AppText>
+                </View>
+                <View style={styles.itemRight}>
+                  <AppText variant="bodyStrong" isNumeric>
+                    {rub(b.entryFee)}
+                  </AppText>
+                  <View style={styles.statusRow}>
+                    <View style={[styles.statusDot, { backgroundColor: look.dot }]} />
+                    <AppText variant="meta" color={look.fg}>
+                      {t(look.key)}
+                    </AppText>
+                  </View>
+                </View>
               </View>
-              <View style={styles.itemRight}>
-                <AppText variant="h3" weight={800}>
-                  {rub(b.entryFee)}
-                </AppText>
-                <AppText variant="meta" weight={700} color={look.fg}>
-                  {t(look.key)}
-                </AppText>
-              </View>
-            </View>
-          );
-        })
+            );
+          })}
+        </View>
       )}
     </View>
   );
@@ -137,7 +142,7 @@ export function BetScreen({ onOpenTopUp }) {
         title={t('bet.title')}
         subtitle={t('bet.subtitle')}
         right={
-          <IconButton icon="help-circle-outline" label={t('bet.rules')} onPress={() => setRulesOpen(true)} variant="pill" size={HEADER_BUTTON} iconSize={20} />
+          <IconButton icon="help-circle-outline" label={t('bet.rules')} onPress={() => setRulesOpen(true)} variant="pill" size={HEADER_BUTTON} />
         }
       />
       <Segmented
@@ -152,9 +157,12 @@ export function BetScreen({ onOpenTopUp }) {
       {tab === 'weekly' ? weekly : history}
       <Sheet isOpen={isRulesOpen} onClose={() => setRulesOpen(false)} title={t('bet.rules')} closeLabel={t('common.close')}>
         {t.list('bet.rulesText').map((line) => (
-          <AppText key={line} variant="body" color={colors.textOnPastel}>
-            {`•  ${line}`}
-          </AppText>
+          <View key={line} style={styles.rule}>
+            <View style={styles.ruleMark} />
+            <AppText variant="body" color={colors.text2} style={styles.flex}>
+              {line}
+            </AppText>
+          </View>
         ))}
         <Button label={t('common.done')} onPress={() => setRulesOpen(false)} />
       </Sheet>
@@ -163,8 +171,14 @@ export function BetScreen({ onOpenTopUp }) {
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 14 },
-  flex: { flex: 1, minWidth: 0, gap: 4 },
-  item: { paddingVertical: space.lg, paddingHorizontal: 18, borderRadius: radius.card, flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  itemRight: { alignItems: 'flex-end', gap: 4 },
+  stack: { gap: space.lg },
+  flex: { flex: 1, minWidth: 0, gap: 2 },
+  group: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, paddingHorizontal: space.lg },
+  item: { minHeight: 64, paddingVertical: space.md, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  itemBorder: { borderTopWidth: 1, borderTopColor: colors.line },
+  itemRight: { alignItems: 'flex-end', gap: 2 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  rule: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  ruleMark: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text2, marginTop: 9 },
 });

@@ -4,7 +4,7 @@ import { AppText } from './AppText';
 import { formatAmount } from '../../lib/payments';
 import { colors, space } from '../theme';
 
-const STATUS_COLOR = { paid: colors.greenDark, pending: colors.blueText, failed: colors.redText, expired: colors.text2 };
+const STATUS_COLOR = { paid: colors.greenText, pending: colors.blueText, failed: colors.redText, expired: colors.text2 };
 
 export function InvoiceList({ t, invoices }) {
   if (invoices.length === 0) {
@@ -29,12 +29,12 @@ export function InvoiceList({ t, invoices }) {
             style={[styles.row, i > 0 && styles.border]}
           >
             <View style={styles.flex}>
-              <AppText variant="bodyStrong">{source}</AppText>
-              <AppText variant="meta" color={colors.text2}>
+              <AppText variant="bodyStrong" isNumeric>{source}</AppText>
+              <AppText variant="meta" color={colors.text2} isNumeric>
                 {`${date} · ${credited}`}
               </AppText>
             </View>
-            <AppText variant="meta" weight={700} color={STATUS_COLOR[inv.status] ?? colors.text2}>
+            <AppText variant="meta" weight={500} color={STATUS_COLOR[inv.status] ?? colors.text2}>
               {status}
             </AppText>
           </View>

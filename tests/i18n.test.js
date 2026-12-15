@@ -24,7 +24,7 @@ test('unknown keys and languages fall back safely', () => {
   assert.equal(normalizeLanguage('de'), 'en');
   const t = createTranslator('ru');
   assert.equal(t('no.such.key'), 'no.such.key');
-  assert.equal(t('today.greeting'), 'Привет, {name}');
+  assert.equal(t('today.best'), 'рекорд {count}');
   assert.deepEqual(t.list('weekdays.short').length, 7);
   assert.deepEqual(t.list('missing.list'), []);
 });

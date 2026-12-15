@@ -51,7 +51,7 @@ export function AuthScreen() {
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 48, paddingBottom: insets.bottom + space.xxl }]}
       >
         <View style={styles.logo}>
-          <Ionicons name="link" size={34} color={colors.greenDark} />
+          <Ionicons name="link" size={28} color={colors.greenText} />
         </View>
         <AppText variant="h1" accessibilityRole="header">
           Unbroken Chain
@@ -83,7 +83,7 @@ export function AuthScreen() {
             autoComplete={isSignUp ? 'new-password' : 'current-password'}
           />
           {message ? (
-            <View accessibilityLiveRegion="polite" style={[styles.message, { backgroundColor: message.kind === 'error' ? colors.rose : colors.mint }]}>
+            <View accessibilityLiveRegion="polite" style={[styles.message, { backgroundColor: message.kind === 'error' ? colors.redSoft : colors.greenSoft }]}>
               <AppText variant="label" weight={500} color={message.kind === 'error' ? colors.redText : colors.greenText}>
                 {message.text}
               </AppText>
@@ -92,13 +92,13 @@ export function AuthScreen() {
           <Button label={isSignUp ? t('auth.signUp') : t('auth.signIn')} onPress={submit} isLoading={isBusy} />
           {!isSignUp ? (
             <Pressable accessibilityRole="button" onPress={forgot} style={styles.link}>
-              <AppText variant="label" color={colors.text2}>
+              <AppText variant="label" weight={400} color={colors.text2}>
                 {t('auth.forgot')}
               </AppText>
             </Pressable>
           ) : null}
           <Pressable accessibilityRole="button" onPress={switchMode} style={styles.link}>
-            <AppText variant="label" weight={700}>
+            <AppText variant="label">
               {isSignUp ? t('auth.toSignIn') : t('auth.toSignUp')}
             </AppText>
           </Pressable>
@@ -111,7 +111,7 @@ export function AuthScreen() {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: SCREEN_PADDING, gap: space.sm },
-  logo: { width: 72, height: 72, borderRadius: radius.lg, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center', marginBottom: space.md },
+  logo: { width: 64, height: 64, borderRadius: radius.lg, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space.md },
   tagline: { marginBottom: space.lg },
   form: { gap: space.md },
   message: { borderRadius: radius.md, padding: space.md },

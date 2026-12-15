@@ -3,22 +3,23 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors, TAB_BAR_HEIGHT } from '../theme';
+import { colors, radius, space, TAB_BAR_HEIGHT } from '../theme';
 
 export const TABS = Object.freeze([
-  { id: 'today', icon: 'home-outline', activeIcon: 'home', pill: colors.violet },
-  { id: 'habits', icon: 'list-outline', activeIcon: 'list', pill: colors.violet },
-  { id: 'bet', icon: 'trophy-outline', activeIcon: 'trophy', pill: colors.amber },
-  { id: 'rating', icon: 'people-outline', activeIcon: 'people', pill: colors.violet },
-  { id: 'profile', icon: 'person-outline', activeIcon: 'person', pill: colors.violet },
+  { id: 'today', icon: 'home-outline', activeIcon: 'home' },
+  { id: 'habits', icon: 'list-outline', activeIcon: 'list' },
+  { id: 'bet', icon: 'trophy-outline', activeIcon: 'trophy' },
+  { id: 'rating', icon: 'people-outline', activeIcon: 'people' },
+  { id: 'profile', icon: 'person-outline', activeIcon: 'person' },
 ]);
 
 export function TabBar({ current, onChange, t }) {
   const insets = useSafeAreaInsets();
   return (
-    <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+    <View accessibilityRole="tablist" style={[styles.bar, { paddingBottom: Math.max(insets.bottom, space.sm) }]}>
       {TABS.map((tab) => {
         const selected = tab.id === current;
+        const color = selected ? colors.text : colors.text2;
         return (
           <Pressable
             key={tab.id}
@@ -28,10 +29,10 @@ export function TabBar({ current, onChange, t }) {
             onPress={() => onChange(tab.id)}
             style={styles.item}
           >
-            <View style={[styles.iconWrap, selected && { backgroundColor: tab.pill }]}>
-              <Ionicons name={selected ? tab.activeIcon : tab.icon} size={22} color={selected ? colors.text : colors.text2} />
+            <View style={[styles.iconWrap, selected && styles.iconWrapSelected]}>
+              <Ionicons name={selected ? tab.activeIcon : tab.icon} size={20} color={color} />
             </View>
-            <AppText variant="tab" weight={selected ? 700 : 600} color={selected ? colors.text : colors.text2}>
+            <AppText variant="tab" color={color}>
               {t(`tabs.${tab.id}`)}
             </AppText>
           </Pressable>
@@ -48,13 +49,14 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     minHeight: TAB_BAR_HEIGHT,
-    paddingTop: 6,
-    paddingHorizontal: 6,
+    paddingTop: space.sm,
+    paddingHorizontal: space.sm,
     flexDirection: 'row',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
-  item: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  iconWrap: { width: 52, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  item: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: space.xs },
+  iconWrap: { width: 48, height: 28, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
+  iconWrapSelected: { backgroundColor: colors.raised },
 });

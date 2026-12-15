@@ -13,10 +13,10 @@ import { useToast } from '../state/ToastContext';
 import { diffNewAchievements, ACHIEVEMENTS } from '../../lib/achievements';
 import { prizeMultiplier } from '../../lib/xp';
 import { exportMyData } from '../exportData';
-import { categoryColors, colors, radius, space } from '../theme';
+import { colors, PRESS_SCALE, radius, space } from '../theme';
 import { rub } from '../format';
 
-const PROFILE_GAP = 18;
+const PROFILE_GAP = space.xxl;
 
 export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
   const { t, user, language, setLanguage, signOut } = useSession();
@@ -67,10 +67,10 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
 
       <StatTiles
         items={[
-          { value: chain.current, label: t('profile.streak'), color: categoryColors.health.pastel },
-          { value: bestChain, label: t('profile.best'), color: categoryColors.sport.pastel },
-          { value: wins, label: t('profile.wins'), color: colors.mint },
-          { value: completeKeys.length, label: t('profile.days'), color: colors.blue },
+          { value: chain.current, label: t('profile.streak') },
+          { value: bestChain, label: t('profile.best') },
+          { value: wins, label: t('profile.wins') },
+          { value: completeKeys.length, label: t('profile.days') },
         ]}
       />
 
@@ -81,9 +81,7 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
           <AppText variant="meta" color={colors.text2}>
             {t('profile.balance')}
           </AppText>
-          <AppText variant="h1" weight={800}>
-            {rub(profile?.balance ?? 0)}
-          </AppText>
+          <AppText variant="figure">{rub(profile?.balance ?? 0)}</AppText>
         </View>
         <Button label={t('profile.topUp')} onPress={onOpenTopUp} style={styles.topUp} />
       </View>
@@ -104,15 +102,15 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
         style={({ pressed }) => [styles.securityCard, pressed && styles.securityPressed]}
       >
         <View style={styles.securityIcon}>
-          <Ionicons name="shield-checkmark-outline" size={24} color={colors.amberDark} />
+          <Ionicons name="shield-checkmark-outline" size={18} color={colors.text2} />
         </View>
         <View style={styles.flex}>
           <AppText variant="bodyStrong">{t('profile.security')}</AppText>
-          <AppText variant="label" weight={400} color={colors.amberText}>
+          <AppText variant="meta" color={colors.text2}>
             {t('profile.securityHint')}
           </AppText>
         </View>
-        <Ionicons name="chevron-forward" size={20} color={colors.text} />
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </Pressable>
 
       <ListGroup>
@@ -124,7 +122,7 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
           isFirst
         />
         <View style={styles.languageRow}>
-          <AppText variant="bodyStrong" weight={500}>
+          <AppText variant="bodyStrong" weight={400}>
             {t('profile.language')}
           </AppText>
           <Segmented
@@ -152,26 +150,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.md,
-    paddingVertical: space.lg,
-    paddingLeft: 18,
-    paddingRight: space.lg,
-    borderRadius: radius.card,
+    padding: space.lg,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.line,
+    backgroundColor: colors.surface,
   },
-  topUp: { minHeight: 48, paddingHorizontal: space.xl },
+  topUp: { minHeight: 44, paddingHorizontal: space.lg },
   securityCard: {
-    minHeight: 72,
-    paddingVertical: space.md,
-    paddingLeft: space.lg,
-    paddingRight: 14,
-    borderRadius: radius.card,
-    backgroundColor: colors.amber,
+    minHeight: 64,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: space.md,
   },
-  securityPressed: { transform: [{ scale: 0.98 }] },
-  securityIcon: { width: 44, height: 44, borderRadius: radius.tile, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  securityPressed: { backgroundColor: colors.raised, transform: [{ scale: PRESS_SCALE }] },
+  securityIcon: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   languageRow: { gap: space.sm, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.line },
 });

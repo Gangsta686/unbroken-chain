@@ -12,12 +12,12 @@ import { useInvoices } from '../hooks/useInvoices';
 import { useLock } from '../state/LockContext';
 import { exportMyData } from '../exportData';
 import { GRACE_OPTIONS } from '../../lib/appLock';
-import { colors, radius, space } from '../theme';
+import { colors, space } from '../theme';
 
 const styles = StyleSheet.create({
   section: { gap: space.sm },
   grace: { gap: space.sm, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.line },
-  moneyCard: { borderRadius: radius.card, gap: space.sm },
+  moneyCard: { padding: space.lg, gap: space.xs },
 });
 
 export function SecurityScreen({ onBack }) {
@@ -72,7 +72,7 @@ export function SecurityScreen({ onBack }) {
         <ListGroup>
           <ListRow
             icon="finger-print"
-            iconTint={colors.blue}
+            iconTint
             title={t('lock.title')}
             hint={t('lock.hint')}
             switchValue={lock.settings.enabled}
@@ -81,7 +81,7 @@ export function SecurityScreen({ onBack }) {
           />
           {lock.settings.enabled ? (
             <View style={styles.grace}>
-              <AppText variant="bodyStrong" weight={600}>
+              <AppText variant="bodyStrong" weight={400}>
                 {t('lock.after')}
               </AppText>
               <Segmented
@@ -102,10 +102,10 @@ export function SecurityScreen({ onBack }) {
       <View style={styles.section}>
         <SectionTitle size="sm" title={t('security.account')} />
         <ListGroup>
-          <ListRow icon="mail-outline" iconTint={colors.soft} title={t('security.email')} hint={email} isFirst />
+          <ListRow icon="mail-outline" iconTint title={t('security.email')} hint={email} isFirst />
           <ListRow
             icon="lock-closed-outline"
-            iconTint={colors.soft}
+            iconTint
             title={t('security.resetPassword')}
             hint={t('security.resetHint')}
             onPress={sendReset}
@@ -118,7 +118,7 @@ export function SecurityScreen({ onBack }) {
         <ListGroup>
           <ListRow
             icon="phone-portrait-outline"
-            iconTint={colors.soft}
+            iconTint
             title={t('security.signOutOthers')}
             hint={t('security.signOutOthersHint')}
             onPress={signOutOthers}
@@ -129,9 +129,9 @@ export function SecurityScreen({ onBack }) {
 
       <View style={styles.section}>
         <SectionTitle size="sm" title={t('security.money')} />
-        <Card color={colors.mint} style={styles.moneyCard}>
+        <Card style={styles.moneyCard}>
           <AppText variant="bodyStrong">{t('security.serverOnly')}</AppText>
-          <AppText variant="label" weight={400} color={colors.greenText}>
+          <AppText variant="meta" color={colors.text2}>
             {t('security.serverOnlyHint')}
           </AppText>
         </Card>
@@ -145,7 +145,7 @@ export function SecurityScreen({ onBack }) {
       <View style={styles.section}>
         <SectionTitle size="sm" title={t('security.data')} />
         <ListGroup>
-          <ListRow icon="download-outline" iconTint={colors.soft} title={t('security.export')} onPress={download} isFirst />
+          <ListRow icon="download-outline" iconTint title={t('security.export')} onPress={download} isFirst />
         </ListGroup>
       </View>
     </Screen>

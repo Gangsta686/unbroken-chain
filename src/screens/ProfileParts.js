@@ -7,11 +7,11 @@ import { AppText } from '../components/AppText';
 import { SectionTitle } from '../components/Layout';
 import { HEAT_WEEKS, countedDays, heatmapWeeks } from '../../lib/heatmap';
 import { ACHIEVEMENTS } from '../../lib/achievements';
-import { categoryColors, colors, heatColors, radius, space } from '../theme';
+import { colors, heatColors, radius, space } from '../theme';
+import { formatNumber } from '../format';
 
 const HEAT_LABEL_ROWS = [0, 2, 4]; // Mon, Wed, Fri
 const LABEL_MAX_SCALE = 1.2;
-const BADGE_PASTELS = [colors.mint, categoryColors.health.pastel, categoryColors.sport.pastel, colors.blue, colors.violet];
 
 const initialsOf = (name) =>
   String(name ?? '')
@@ -22,31 +22,35 @@ const initialsOf = (name) =>
     .join('') || '?';
 
 export function LevelHeader({ t, name, levelInfo, multiplier }) {
-  const xpLine = t('profile.xpLine', { xp: levelInfo.xp, next: levelInfo.nextLevelXp, level: levelInfo.level + 1 });
+  const xpLine = t('profile.xpLine', {
+    xp: formatNumber(t, levelInfo.xp),
+    next: formatNumber(t, levelInfo.nextLevelXp),
+    level: levelInfo.level + 1,
+  });
   const mult = multiplier.toFixed(2).replace('.', t.language === 'ru' ? ',' : '.');
   return (
     <View style={styles.account}>
       <View style={styles.accountRow}>
         <View style={styles.avatar} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <AppText variant="title" weight={800}>
+          <AppText variant="title" color={colors.text2}>
             {initialsOf(name)}
           </AppText>
         </View>
-        <AppText variant="headline" numberOfLines={1} style={styles.flex}>
+        <AppText variant="title" numberOfLines={1} style={styles.flex}>
           {name}
         </AppText>
       </View>
       <View style={styles.levelCard}>
         <View style={styles.levelLine}>
           <AppText variant="h3">{t('profile.level', { level: levelInfo.level })}</AppText>
-          <AppText variant="label" weight={400} color={colors.text2}>
+          <AppText variant="meta" color={colors.text2} isNumeric>
             {t('profile.prize', { mult })}
           </AppText>
         </View>
         <View accessible accessibilityRole="progressbar" accessibilityLabel={xpLine} style={styles.xpTrack}>
           <View style={[styles.xpFill, { width: `${Math.round(levelInfo.progress * 100)}%` }]} />
         </View>
-        <AppText variant="label" weight={400} color={colors.textOnPastel}>
+        <AppText variant="meta" color={colors.text2} isNumeric>
           {xpLine}
         </AppText>
       </View>
@@ -54,22 +58,34 @@ export function LevelHeader({ t, name, levelInfo, multiplier }) {
   );
 }
 
+/** Four numbers in one quiet panel, two by two, split by hairlines. */
 export function StatTiles({ items }) {
+  const rows = [items.slice(0, 2), items.slice(2, 4)];
   return (
     <View style={styles.tiles}>
-      {items.map((item) => (
-        <View key={item.label} accessible accessibilityLabel={`${item.value} ${item.label}`} style={[styles.tile, { backgroundColor: item.color }]}>
-          <AppText variant="figure">{item.value}</AppText>
-          <AppText variant="label" weight={400} color={colors.textOnPastel}>
-            {item.label}
-          </AppText>
+      {rows.map((row, r) => (
+        <View key={row[0]?.label ?? r} style={[styles.tileRow, r > 0 && styles.tileRowBorder]}>
+          {row.map((item, c) => (
+            <View
+              key={item.label}
+              accessible
+              accessibilityLabel={`${item.value} ${item.label}`}
+              style={[styles.tile, c > 0 && styles.tileBorder]}
+            >
+              <AppText variant="figure">{item.value}</AppText>
+              <AppText variant="meta" color={colors.text2}>
+                {item.label}
+              </AppText>
+            </View>
+          ))}
         </View>
       ))}
     </View>
   );
 }
 
-const HEAT_LEVEL_STYLES = heatColors.map((c) => Object.freeze({ backgroundColor: c }));
+const HEAT_LEVEL_STYLES = heatColors.map((c) => Object.freeze({ backgroundColor: c, borderColor: c }));
+const COUNTED = heatColors.length - 1;
 const HEAT_FUTURE = Object.freeze({ backgroundColor: 'transparent', borderColor: heatColors[0] });
 
 /** Bordered activity card: 13 week columns × 7 weekday rows, today outlined, future days empty. */
@@ -97,7 +113,7 @@ export function Heatmap({ t, todayKey, completeKeys, completions, habits }) {
         <View style={styles.heatGrid}>
           {weeks.map((days) => (
             <View key={days[0].key} style={styles.heatCol}>
-              {days.map((day) => (
+              {days.map((day, d) => (
                 <View
                   key={day.key}
                   style={[
@@ -105,20 +121,22 @@ export function Heatmap({ t, todayKey, completeKeys, completions, habits }) {
                     day.level < 0 ? HEAT_FUTURE : HEAT_LEVEL_STYLES[day.level],
                     day.key === todayKey && styles.heatToday,
                   ]}
-                />
+                >
+                  {day.level === COUNTED && days[d + 1]?.level === COUNTED ? <View style={styles.heatLink} /> : null}
+                </View>
               ))}
             </View>
           ))}
         </View>
       </View>
       <View style={styles.heatLegend} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <AppText variant="small" weight={400} color={colors.text2}>
+        <AppText variant="small" color={colors.text2}>
           {t('profile.less')}
         </AppText>
         {heatColors.map((c) => (
           <View key={c} style={[styles.legendCell, { backgroundColor: c }]} />
         ))}
-        <AppText variant="small" weight={400} color={colors.text2}>
+        <AppText variant="small" color={colors.text2}>
           {t('profile.more')}
         </AppText>
       </View>
@@ -130,18 +148,15 @@ export function BadgeGrid({ t, unlocked }) {
   const have = new Set(unlocked);
   return (
     <View style={styles.badges}>
-      {ACHIEVEMENTS.map((a, i) => {
+      {ACHIEVEMENTS.map((a) => {
         const isOn = have.has(a.code);
         const title = t(`achievements.${a.code}.title`);
-        const circle = isOn
-          ? { backgroundColor: BADGE_PASTELS[i % BADGE_PASTELS.length], borderColor: 'transparent' }
-          : styles.badgeOff;
         return (
           <View key={a.code} accessible accessibilityLabel={title} accessibilityState={{ disabled: !isOn }} style={styles.badge}>
-            <View style={[styles.badgeIcon, circle]}>
-              <Ionicons name={a.icon} size={24} color={isOn ? colors.text : colors.muted} />
+            <View style={[styles.badgeIcon, isOn ? styles.badgeOn : styles.badgeOff]}>
+              <Ionicons name={a.icon} size={22} color={isOn ? colors.text : colors.muted} />
             </View>
-            <AppText variant="small" weight={600} color={isOn ? colors.text : colors.text2} numberOfLines={2} style={styles.badgeText}>
+            <AppText variant="small" color={isOn ? colors.text : colors.text2} numberOfLines={2} style={styles.badgeText}>
               {title}
             </AppText>
           </View>
@@ -154,31 +169,46 @@ export function BadgeGrid({ t, unlocked }) {
 const HEAT_CELL = 18;
 const HEAT_GAP = 4;
 
+const panel = { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface };
+
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   account: { gap: space.lg },
   accountRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  avatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.violet, alignItems: 'center', justifyContent: 'center' },
-  levelCard: { padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.block, gap: space.sm },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
+  levelCard: { ...panel, padding: space.lg, gap: space.sm },
   levelLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.sm },
-  xpTrack: { height: 8, borderRadius: 4, backgroundColor: colors.track, overflow: 'hidden' },
-  xpFill: { height: '100%', backgroundColor: colors.text, borderRadius: 4 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { flexBasis: '47%', flexGrow: 1, borderRadius: radius.lg, padding: space.lg, gap: 2 },
-  activity: { padding: 18, borderRadius: radius.card, borderWidth: 1, borderColor: colors.line, gap: space.md },
-  heatRow: { flexDirection: 'row', gap: 6 },
-  heatLabels: { width: 22, gap: HEAT_GAP },
+  xpTrack: { height: 6, borderRadius: 3, backgroundColor: colors.track, overflow: 'hidden' },
+  xpFill: { height: '100%', backgroundColor: colors.text, borderRadius: 3 },
+  tiles: { ...panel },
+  tileRow: { flexDirection: 'row' },
+  tileRowBorder: { borderTopWidth: 1, borderTopColor: colors.line },
+  tile: { flex: 1, padding: space.lg, gap: space.xs },
+  tileBorder: { borderLeftWidth: 1, borderLeftColor: colors.line },
+  activity: { ...panel, padding: space.lg, gap: space.md },
+  heatRow: { flexDirection: 'row', gap: space.sm },
+  heatLabels: { width: 20, gap: HEAT_GAP },
   heatLabelCell: { flex: 1, justifyContent: 'center' },
   // Columns share the width, so the grid shrinks on narrow phones and stops at 18px cells on wide ones.
   heatGrid: { flex: 1, maxWidth: HEAT_WEEKS * HEAT_CELL + (HEAT_WEEKS - 1) * HEAT_GAP, flexDirection: 'row', gap: HEAT_GAP },
   heatCol: { flex: 1, gap: HEAT_GAP },
-  heatCell: { aspectRatio: 1, borderRadius: 5, borderWidth: 2, borderColor: 'transparent' },
+  heatCell: { aspectRatio: 1, borderRadius: radius.xs, borderWidth: 1.5, borderColor: 'transparent' },
+  // Joins this counted day to the next one below it: crosses the gap and both borders.
+  heatLink: {
+    position: 'absolute',
+    left: '30%',
+    right: '30%',
+    bottom: -(HEAT_GAP + 3),
+    height: HEAT_GAP + 4,
+    backgroundColor: heatColors[heatColors.length - 1],
+  },
   heatToday: { borderColor: colors.text },
-  heatLegend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5 },
+  heatLegend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs },
   legendCell: { width: 12, height: 12, borderRadius: 3 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg },
   badge: { width: '25%', paddingHorizontal: space.xs, alignItems: 'center', gap: space.sm },
-  badgeIcon: { width: 60, height: 60, borderRadius: 30, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  badgeOff: { backgroundColor: colors.white, borderColor: colors.track },
+  badgeIcon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  badgeOn: { backgroundColor: colors.raised },
+  badgeOff: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
   badgeText: { textAlign: 'center' },
 });

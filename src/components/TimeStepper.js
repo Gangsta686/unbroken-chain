@@ -4,7 +4,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText } from './AppText';
 import { IconButton } from './Button';
-import { colors, space } from '../theme';
+import { colors, radius, space } from '../theme';
 
 const MINUTE_STEP = 5;
 const wrap = (value, size) => ((value % size) + size) % size;
@@ -38,7 +38,7 @@ function Unit({ value, onMinus, onPlus, minusLabel, plusLabel, label }) {
   return (
     <View style={styles.unit}>
       <IconButton icon="remove" label={minusLabel} onPress={onMinus} size={40} iconSize={18} />
-      <AppText variant="h2" accessibilityLabel={`${label}: ${value}`} style={styles.value}>
+      <AppText variant="h2" accessibilityLabel={`${label}: ${value}`} style={styles.value} isNumeric>
         {value}
       </AppText>
       <IconButton icon="add" label={plusLabel} onPress={onPlus} size={40} iconSize={18} />
@@ -47,7 +47,7 @@ function Unit({ value, onMinus, onPlus, minusLabel, plusLabel, label }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.block, borderRadius: 16, padding: space.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.raised, borderRadius: radius.md, padding: space.sm },
   unit: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  value: { minWidth: 34, textAlign: 'center' },
+  value: { minWidth: 32, textAlign: 'center' },
 });

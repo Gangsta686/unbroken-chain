@@ -2,16 +2,16 @@ import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors, radius, space, TOUCH } from '../theme';
+import { colors, PRESS_SCALE, radius, space, TOUCH } from '../theme';
 
-// Normal, pressed and disabled looks per variant, as in the Components mockup.
+// Normal, pressed and disabled looks per variant. `outline` variants carry a hairline.
 const VARIANTS = {
-  primary: { bg: colors.text, fg: colors.white, pressedBg: colors.pressedDark, offBg: colors.track, offFg: colors.muted },
-  soft: { bg: colors.soft, fg: colors.text, pressedBg: colors.pressedSoft, offBg: colors.disabledSoft, offFg: colors.disabledText },
-  pill: { bg: colors.pill, fg: colors.text, pressedBg: colors.pressedSoft, offBg: colors.disabledSoft, offFg: colors.disabledText },
-  dashed: { bg: 'transparent', fg: colors.text, pressedBg: colors.soft, offBg: 'transparent', offFg: colors.disabledText },
-  danger: { bg: colors.rose, fg: colors.redText, pressedBg: colors.pressedRose, offBg: colors.disabledRose, offFg: colors.disabledRoseText },
-  white: { bg: colors.white, fg: colors.text, pressedBg: colors.soft, offBg: colors.white, offFg: colors.disabledText },
+  primary: { bg: colors.text, fg: colors.onInk, pressedBg: colors.pressedDark, offBg: colors.track, offFg: colors.muted },
+  soft: { bg: colors.raised, fg: colors.text, pressedBg: colors.pressed, offBg: colors.raised, offFg: colors.disabledText },
+  pill: { bg: colors.raised, fg: colors.text, pressedBg: colors.pressed, offBg: colors.raised, offFg: colors.disabledText },
+  dashed: { bg: 'transparent', fg: colors.text, pressedBg: colors.raised, offBg: 'transparent', offFg: colors.disabledText },
+  danger: { bg: colors.surface, fg: colors.redText, pressedBg: colors.redSoft, offBg: colors.surface, offFg: colors.disabledText, outline: true },
+  white: { bg: colors.surface, fg: colors.text, pressedBg: colors.raised, offBg: colors.surface, offFg: colors.disabledText, outline: true },
 };
 
 /**
@@ -36,6 +36,7 @@ export function Button({ label, onPress, variant = 'primary', icon, isLoading = 
         styles.base,
         icon ? styles.withIcon : null,
         { backgroundColor: isOff ? look.offBg : pressed ? look.pressedBg : look.bg },
+        look.outline && styles.outline,
         variant === 'dashed' && styles.dashed,
         pressed && !disabled && styles.pressed,
         style,
@@ -45,7 +46,7 @@ export function Button({ label, onPress, variant = 'primary', icon, isLoading = 
         <ActivityIndicator color={look.fg} />
       ) : (
         <View style={styles.row}>
-          {icon ? <Ionicons name={icon} size={20} color={fg} /> : null}
+          {icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
           <AppText variant="bodyStrong" color={fg}>
             {label}
           </AppText>
@@ -56,7 +57,7 @@ export function Button({ label, onPress, variant = 'primary', icon, isLoading = 
 }
 
 /** Round icon-only button; `label` is read by screen readers. */
-export function IconButton({ icon, label, onPress, variant = 'soft', size = TOUCH, iconSize = 22, style }) {
+export function IconButton({ icon, label, onPress, variant = 'soft', size = 44, iconSize = 20, style }) {
   const look = VARIANTS[variant] ?? VARIANTS.soft;
   return (
     <Pressable
@@ -78,15 +79,16 @@ export function IconButton({ icon, label, onPress, variant = 'soft', size = TOUC
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 52,
+    minHeight: TOUCH,
     borderRadius: radius.md,
-    paddingHorizontal: 22,
+    paddingHorizontal: space.xl,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  withIcon: { paddingLeft: space.lg, paddingRight: space.xl },
-  dashed: { borderWidth: 1.5, borderColor: colors.dashed, borderStyle: 'dashed', borderRadius: radius.lg, minHeight: 56 },
+  withIcon: { paddingLeft: space.lg },
+  outline: { borderWidth: 1, borderColor: colors.line },
+  dashed: { borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  pressed: { transform: [{ scale: 0.96 }] },
+  pressed: { transform: [{ scale: PRESS_SCALE }] },
   icon: { alignItems: 'center', justifyContent: 'center' },
 });

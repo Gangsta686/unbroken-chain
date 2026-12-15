@@ -22,7 +22,7 @@ export function Sheet({ isOpen, onClose, title, subtitle, closeLabel, children }
               </AppText>
             ) : null}
             {subtitle ? (
-              <AppText variant="label" weight={400} color={colors.text2}>
+              <AppText variant="meta" color={colors.text2}>
                 {subtitle}
               </AppText>
             ) : null}
@@ -39,12 +39,12 @@ const styles = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
   panel: {
     maxHeight: '88%',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     paddingTop: space.md,
     paddingHorizontal: space.xl,
   },
-  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: colors.dashed, alignSelf: 'center', marginBottom: space.lg },
+  grabber: { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border, alignSelf: 'center', marginBottom: space.lg },
   body: { gap: space.md, paddingBottom: space.sm },
 });

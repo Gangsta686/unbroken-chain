@@ -7,6 +7,7 @@ import { useData } from '../state/DataContext';
 import { supabase } from '../../lib/supabase';
 import { fetchLeaderboard } from '../../lib/api';
 import { colors, radius, space } from '../theme';
+import { formatNumber } from '../format';
 
 const initialsOf = (name) =>
   String(name ?? '?')
@@ -39,58 +40,66 @@ export function RatingScreen({ isActive }) {
 
   return (
     <Screen onRefresh={load} isRefreshing={isLoading}>
-      <ScreenHeader title={t('rating.title')} subtitle={t('rating.subtitle')} isSpaced />
-      {rows.length === 0 && !isLoading ? <EmptyState title={t('rating.empty')} color={colors.block} /> : null}
-      <View style={styles.list}>
-        {rows.map((row, i) => {
-          const isMe = row.user_id === user?.id;
-          const wins = Number(row.wins) > 0 ? `, ${t('rating.wins', { count: Number(row.wins) })}` : '';
-          return (
-            <View
-              key={row.user_id}
-              accessible
-              accessibilityLabel={`${i + 1}. ${row.display_name}${isMe ? `, ${t('rating.you')}` : ''}. ${t('rating.line', { level: row.level, xp: row.xp })}${wins}`}
-              style={[styles.row, isMe && styles.meRow]}
-            >
-              <AppText variant="bodyStrong" weight={800} color={i < 3 ? colors.amberDark : colors.text2} style={styles.rank}>
-                {i + 1}
-              </AppText>
-              <View style={[styles.avatar, { backgroundColor: i % 2 === 0 ? colors.violet : colors.blue }]}>
-                <AppText variant="label" weight={700}>
-                  {initialsOf(row.display_name)}
+      <ScreenHeader title={t('rating.title')} subtitle={t('rating.subtitle')} />
+      {rows.length === 0 && !isLoading ? <EmptyState title={t('rating.empty')} /> : null}
+      {rows.length > 0 ? (
+        <View style={styles.list}>
+          {rows.map((row, i) => {
+            const isMe = row.user_id === user?.id;
+            const line = t('rating.line', { level: row.level, xp: formatNumber(t, row.xp) });
+            const wins = Number(row.wins) > 0 ? `, ${t('rating.wins', { count: Number(row.wins) })}` : '';
+            return (
+              <View
+                key={row.user_id}
+                accessible
+                accessibilityLabel={`${i + 1}. ${row.display_name}${isMe ? `, ${t('rating.you')}` : ''}. ${line}${wins}`}
+                style={[styles.row, isMe && styles.meRow]}
+              >
+                <AppText variant="label" color={i < 3 ? colors.amberDark : colors.text2} style={styles.rank} isNumeric>
+                  {i + 1}
                 </AppText>
-              </View>
-              <View style={styles.flex}>
-                <AppText variant="bodyStrong" numberOfLines={1}>
-                  {row.display_name}
-                  {isMe ? (
-                    <AppText variant="meta" weight={600} color={colors.amberDark}>
-                      {`  ${t('rating.you')}`}
+                <View style={styles.avatar}>
+                  <AppText variant="meta" weight={500} color={colors.text2}>
+                    {initialsOf(row.display_name)}
+                  </AppText>
+                </View>
+                <View style={styles.flex}>
+                  <View style={styles.nameRow}>
+                    <AppText variant="bodyStrong" numberOfLines={1} style={styles.name}>
+                      {row.display_name}
                     </AppText>
-                  ) : null}
-                </AppText>
-                <AppText variant="meta" color={colors.text2}>
-                  {t('rating.line', { level: row.level, xp: row.xp })}
-                </AppText>
+                    {isMe ? (
+                      <AppText variant="small" color={colors.amberDark}>
+                        {t('rating.you')}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  <AppText variant="meta" color={colors.text2} isNumeric>
+                    {line}
+                  </AppText>
+                </View>
+                {Number(row.wins) > 0 ? (
+                  <AppText variant="meta" color={colors.greenText} isNumeric>
+                    {t('rating.wins', { count: Number(row.wins) })}
+                  </AppText>
+                ) : null}
               </View>
-              {Number(row.wins) > 0 ? (
-                <AppText variant="meta" weight={700} color={colors.greenDark}>
-                  {t('rating.wins', { count: Number(row.wins) })}
-                </AppText>
-              ) : null}
-            </View>
-          );
-        })}
-      </View>
+            );
+          })}
+        </View>
+      ) : null}
     </Screen>
   );
 }
 
+// Frame 16 with 8 padding: rows take radius 8 (nested).
 const styles = StyleSheet.create({
-  list: { gap: 6 },
-  row: { minHeight: 64, paddingHorizontal: space.md, borderRadius: radius.lg, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  meRow: { backgroundColor: colors.amber },
-  rank: { width: 26, textAlign: 'center' },
-  avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: space.sm, gap: space.xs },
+  row: { minHeight: 56, paddingHorizontal: space.sm, borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  meRow: { backgroundColor: colors.amberSoft },
+  rank: { width: 20, textAlign: 'center' },
+  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1, minWidth: 0, gap: 2 },
+  nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
+  name: { flexShrink: 1 },
 });

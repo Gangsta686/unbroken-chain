@@ -1,57 +1,92 @@
-// Visual progress: segment bar, the 7-day strip and small day cells.
+// Visual progress: the day's segment bar, the 7-day chain and small day cells.
+//
+// The signature of the app is the link: two counted days in a row are joined by a short bar,
+// so an unbroken run reads as a chain and a missed day reads as a break.
 
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 
-/** One segment per required habit; done segments take the habit color. */
+/** One segment per required habit; done segments are ink. */
 export function ProgressSegments({ segments, label }) {
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={styles.segments}>
       {segments.map((s) => (
-        <View key={s.id} style={[styles.segment, { backgroundColor: s.isDone ? s.color : colors.track }]} />
+        <View key={s.id} style={[styles.segment, { backgroundColor: s.isDone ? colors.text : colors.track }]} />
       ))}
     </View>
   );
 }
 
-// Counted days are green with a check, missed days red with a cross (Components mockup).
+// Days that keep the chain going: counted ones, and days when nothing was required.
+const KEEPS_CHAIN = new Set(['done', 'rest']);
+
+/** Link between two neighbouring days: green when the chain runs through, grey when today is still open. */
+function linkColor(left, right) {
+  if (KEEPS_CHAIN.has(left) && KEEPS_CHAIN.has(right) && (left === 'done' || right === 'done')) return colors.green;
+  if (left === 'done' && right === 'today') return colors.track;
+  return 'transparent';
+}
+
 const DAY_LOOK = {
   done: { bg: colors.green, border: colors.green, fg: colors.white, icon: 'checkmark', iconSize: 18 },
-  missed: { bg: colors.red, border: colors.red, fg: colors.white, icon: 'close', iconSize: 17 },
-  today: { bg: colors.white, border: colors.text, fg: colors.text },
-  // Digit in text color: text2 on this faint fill is under 4.5:1 on grey and mint cards.
-  upcoming: { bg: colors.faint, border: 'transparent', fg: colors.text },
+  missed: { bg: colors.redSoft, border: colors.redSoft, fg: colors.redText, icon: 'close', iconSize: 16 },
+  today: { bg: colors.surface, border: colors.text, fg: colors.text },
+  rest: { bg: colors.raised, border: colors.raised, fg: colors.text2 },
+  upcoming: { bg: colors.raised, border: colors.raised, fg: colors.text2 },
 };
 
 /**
+ * The week as a chain: Monday to Sunday, counted days joined by links.
  * @param {{days: {key:string, dayOfMonth:number, state:string}[], names: string[], todayKey: string, describe: (day) => string}} props
  */
 export function WeekStrip({ days, names, todayKey, describe }) {
   return (
     <View style={styles.week}>
-      {days.map((d, i) => {
-        const look = DAY_LOOK[d.state] ?? DAY_LOOK.upcoming;
-        const isToday = d.key === todayKey;
-        return (
-          <View key={d.key} accessible accessibilityLabel={describe(d)} style={styles.weekDay}>
-            <AppText variant="small" weight={isToday ? 700 : 500} color={isToday ? colors.text : colors.text2}>
+      <View style={styles.weekRow} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        {days.map((d, i) => (
+          <React.Fragment key={d.key}>
+            {i > 0 ? <View style={styles.weekGap} /> : null}
+            <AppText
+              variant="small"
+              weight={d.key === todayKey ? 500 : 400}
+              color={d.key === todayKey ? colors.text : colors.text2}
+              style={styles.weekName}
+            >
               {names[i]}
             </AppText>
-            <View style={[styles.dayCircle, { backgroundColor: look.bg, borderColor: look.border }]}>
-              {look.icon ? (
-                <Ionicons name={look.icon} size={look.iconSize} color={look.fg} />
-              ) : (
-                <AppText variant="label" weight={700} color={look.fg}>
-                  {d.dayOfMonth}
-                </AppText>
-              )}
-            </View>
-          </View>
-        );
-      })}
+          </React.Fragment>
+        ))}
+      </View>
+      <View style={styles.weekRow}>
+        {days.map((d, i) => {
+          const look = DAY_LOOK[d.state] ?? DAY_LOOK.upcoming;
+          return (
+            <React.Fragment key={d.key}>
+              {i > 0 ? (
+                <View style={styles.weekGap}>
+                  <View style={[styles.weekLink, { backgroundColor: linkColor(days[i - 1].state, d.state) }]} />
+                </View>
+              ) : null}
+              <View
+                accessible
+                accessibilityLabel={describe(d)}
+                style={[styles.dayCell, { backgroundColor: look.bg, borderColor: look.border }]}
+              >
+                {look.icon ? (
+                  <Ionicons name={look.icon} size={look.iconSize} color={look.fg} />
+                ) : (
+                  <AppText variant="label" color={look.fg} isNumeric>
+                    {d.dayOfMonth}
+                  </AppText>
+                )}
+              </View>
+            </React.Fragment>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -60,44 +95,68 @@ export function WeekStrip({ days, names, todayKey, describe }) {
 const BOARD_LOOK = {
   done: { backgroundColor: colors.green, borderColor: colors.green },
   missed: { backgroundColor: colors.red, borderColor: colors.red },
-  today: { backgroundColor: colors.white, borderColor: colors.text },
-  upcoming: { backgroundColor: colors.cellEmpty, borderColor: 'transparent' },
+  today: { backgroundColor: colors.surface, borderColor: colors.text },
+  upcoming: { backgroundColor: colors.raised, borderColor: colors.raised },
 };
 
-// Habit history on a pastel card: done takes the category color, a miss is a neutral grey.
+// Habit history: done takes the category color, a miss is an empty box.
 const HABIT_LOOK = {
-  missed: { backgroundColor: colors.hairline, borderColor: 'transparent' },
-  today: { backgroundColor: 'transparent', borderColor: colors.text },
-  upcoming: { backgroundColor: colors.glass, borderColor: 'transparent' },
+  missed: { backgroundColor: colors.surface, borderColor: colors.border },
+  today: { backgroundColor: colors.surface, borderColor: colors.text },
+  upcoming: { backgroundColor: colors.raised, borderColor: colors.raised },
 };
 
 function cellLook(state, variant, doneColor) {
-  if (variant !== 'habit') return BOARD_LOOK[state] ?? BOARD_LOOK.upcoming;
   if (state === 'done') return { backgroundColor: doneColor, borderColor: doneColor };
+  if (variant !== 'habit') return BOARD_LOOK[state] ?? BOARD_LOOK.upcoming;
   return HABIT_LOOK[state] ?? HABIT_LOOK.upcoming;
 }
 
 /**
- * Row of small square cells (habit history, scoreboard).
+ * Row of small square cells (habit history, scoreboard); done days in a row are linked.
  * @param {{cells: string[], size?: number, gap?: number, variant?: 'board'|'habit', doneColor?: string}} props
  */
-export function DayCells({ cells, size = 12, gap = 3, variant = 'board', doneColor = colors.green }) {
+export function DayCells({ cells, size = 12, gap = 4, variant = 'board', doneColor = colors.green }) {
+  const linkHeight = Math.max(2, Math.round(size / 3));
   return (
-    <View style={[styles.cells, { gap }]}>
+    <View style={styles.cells}>
       {cells.map((state, i) => (
         // eslint-disable-next-line react/no-array-index-key -- fixed 7-day positions
-        <View key={i} style={[styles.cell, { width: size, height: size }, cellLook(state, variant, doneColor)]} />
+        <React.Fragment key={i}>
+          {i > 0 ? (
+            <View
+              style={{
+                width: gap,
+                height: linkHeight,
+                backgroundColor: cells[i - 1] === 'done' && state === 'done' ? doneColor : 'transparent',
+              }}
+            />
+          ) : null}
+          <View style={[styles.cell, { width: size, height: size }, cellLook(state, variant, doneColor)]} />
+        </React.Fragment>
       ))}
     </View>
   );
 }
 
+const DAY_SIZE = 36;
+
 const styles = StyleSheet.create({
-  segments: { flexDirection: 'row', gap: 6 },
-  segment: { flex: 1, height: 10, borderRadius: 5 },
-  week: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
-  weekDay: { alignItems: 'center', gap: 6, flex: 1 },
-  dayCircle: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  cells: { flexDirection: 'row' },
-  cell: { borderRadius: 4, borderWidth: 1.5 },
+  segments: { flexDirection: 'row', gap: 4 },
+  segment: { flex: 1, height: 6, borderRadius: 3 },
+  week: { gap: 8 },
+  weekRow: { flexDirection: 'row', alignItems: 'center' },
+  weekName: { width: DAY_SIZE, textAlign: 'center' },
+  weekGap: { flex: 1, justifyContent: 'center' },
+  weekLink: { height: 4, borderRadius: 2, marginHorizontal: -1 },
+  dayCell: {
+    width: DAY_SIZE,
+    height: DAY_SIZE,
+    borderRadius: radius.sm + 2,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cells: { flexDirection: 'row', alignItems: 'center' },
+  cell: { borderRadius: radius.xs - 1, borderWidth: 1 },
 });

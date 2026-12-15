@@ -1,90 +1,139 @@
-// Design tokens of the approved light pastel design ("Unbroken Chain").
-// Every color, radius, spacing and type size used by the UI lives here.
+// Design tokens of Unbroken Chain. Every color, radius, spacing and type size used by the UI lives here.
+//
+// Direction: a paper wall calendar where days are crossed off in a row (the dark scheme: the same
+// calendar at night, under a desk lamp). The chrome stays quiet and near-neutral with a faint warm
+// tint; color is kept for what means something:
+//   - green: a counted day, and the links of the chain between counted days in a row;
+//   - amber: the weekly bet, the one warm surface in the app;
+//   - category colors: a small marker next to a habit, never a whole card.
+//
+// The scheme is chosen at build time: EXPO_PUBLIC_THEME=dark builds the dark one, anything else the light one.
 
-export const colors = Object.freeze({
-  bg: '#FFFFFF',
-  text: '#1C1C1E',
-  // Secondary text: 5.3:1 on white, 4.8:1 on `block`.
-  text2: '#6B6B73',
-  textOnPastel: '#4A4A52',
-  // 3.4:1 on white: icons, borders and disabled states only, never body text.
-  muted: '#8A8A93',
-  line: '#ECECF0',
-  block: '#F4F4F7',
-  board: '#F7F7F9',
-  soft: '#F1F1F4',
-  pill: '#F3F3F6',
-  track: '#E2E2E8',
-  cellEmpty: '#E4E4EA',
-  dashed: '#D5D5DC',
+const LIGHT = Object.freeze({
+  // Neutral ramp, faintly warm.
+  bg: '#F7F7F5', // page
+  surface: '#FFFFFF', // cards, sheets, tab bar
+  raised: '#EFEFEB', // segmented track, neutral tiles, active tab
+  selected: '#FFFFFF', // the chosen item of a segmented control
+  pressed: '#E6E6E1',
+  track: '#E4E4DF', // empty progress, upcoming cells
+  // Hairlines and input borders.
+  line: 'rgba(27,27,25,0.09)',
+  border: '#D6D6D0',
+  // Text roles. text2 is 6.3:1 on the page; muted is for icons and disabled states only.
+  text: '#1B1B19',
+  text2: '#5C5C57',
+  muted: '#8A8A84',
+  // Text and icons on an ink fill (primary button, done check, selected chip).
+  onInk: '#FFFFFF',
   white: '#FFFFFF',
-  scrim: 'rgba(20,20,24,0.45)',
-  shadow: '#141418',
-  glass: 'rgba(255,255,255,0.7)',
-  glassSoft: 'rgba(255,255,255,0.65)',
-  hairline: 'rgba(28,28,30,0.12)',
-  faint: 'rgba(28,28,30,0.06)',
-  mint: '#DDF5E6',
+  scrim: 'rgba(20,20,18,0.45)',
+  shadow: '#141412',
+  // A counted day and the chain.
   green: '#1F8A4C',
-  greenText: '#2F4F3A',
-  greenDark: '#1F6B3C',
-  rose: '#FDE2E2',
+  greenSoft: '#E3F1E8',
+  greenText: '#22603B',
+  // Semantic.
   red: '#C93C3C',
+  redSoft: '#FAE6E4',
   redText: '#A32F2F',
-  amber: '#FFEBC2',
-  amberText: '#5A4A2A',
-  amberDark: '#7A4D00',
-  blue: '#DCEBFF',
   blueText: '#2459A8',
-  violet: '#E9E2FF',
-  // Pressed and disabled looks of buttons (Components mockup).
-  pressedDark: '#3A3A40',
-  pressedSoft: '#E4E4EA',
-  pressedRose: '#F9CFCF',
-  disabledSoft: '#F6F6F8',
-  disabledText: '#A1A1AA',
-  disabledRose: '#FDF1F1',
-  disabledRoseText: '#D99A9A',
+  // The weekly bet.
+  amber: '#FCE8BF',
+  amberSoft: '#FBF3E1',
+  amberText: '#5E4B24',
+  amberDark: '#7A4D00',
+  ticketLine: 'rgba(94,75,36,0.35)',
+  ticketDivider: 'rgba(94,75,36,0.18)',
+  // Pressed and disabled looks of buttons.
+  pressedDark: '#3A3A37',
+  disabledText: '#A3A39D',
 });
+
+const DARK = Object.freeze({
+  // Graphite with the same faint warmth; depth from surface steps and hairlines, not shadows.
+  bg: '#141413',
+  surface: '#1C1C1A',
+  raised: '#262624',
+  selected: '#3A3A37',
+  pressed: '#30302D',
+  track: '#2F2F2C',
+  line: 'rgba(237,236,232,0.08)',
+  border: '#3C3C38',
+  // text2 is 6.6:1 on cards.
+  text: '#EDECE8',
+  text2: '#A3A29C',
+  muted: '#7A7974',
+  // The primary fill is the off-white text color, so what sits on it is dark.
+  onInk: '#141413',
+  white: '#FFFFFF',
+  scrim: 'rgba(0,0,0,0.6)',
+  shadow: '#000000',
+  green: '#2F9A5B',
+  greenSoft: '#1D3326',
+  greenText: '#7FD1A0',
+  red: '#E5534B',
+  redSoft: '#3A1F1D',
+  redText: '#F2A19A',
+  blueText: '#8DB4F0',
+  // The bet ticket turns into deep amber card stock.
+  amber: '#2E2618',
+  amberSoft: '#2A2419',
+  amberText: '#CDB68A',
+  amberDark: '#E7B95A',
+  ticketLine: 'rgba(231,185,90,0.32)',
+  ticketDivider: 'rgba(231,185,90,0.16)',
+  pressedDark: '#D6D5D0',
+  disabledText: '#6E6D68',
+});
+
+export const isDark = process.env.EXPO_PUBLIC_THEME === 'dark';
+
+export const colors = isDark ? DARK : LIGHT;
 
 /** Activity heatmap, from "nothing" to "day counted". */
-export const heatColors = Object.freeze(['#EEEEF2', '#B7E4C7', '#5CC08A', colors.green]);
+export const heatColors = Object.freeze(
+  isDark ? ['#2A2A27', '#1F4630', '#2C7448', colors.green] : ['#E7E7E2', '#BCE0C8', '#6CBB8C', colors.green]
+);
 
-export const categoryColors = Object.freeze({
-  health: Object.freeze({ pastel: '#FFE3DC', strong: '#E0603F' }),
-  sport: Object.freeze({ pastel: '#FFEBC2', strong: '#D99A00' }),
-  focus: Object.freeze({ pastel: '#DCEBFF', strong: '#3B7BDB' }),
-  sleep: Object.freeze({ pastel: '#E9E2FF', strong: '#7B5CE0' }),
-});
+/** One marker color per habit area: a dot or a history cell, never a card background. */
+export const categoryColors = Object.freeze(
+  isDark
+    ? { health: '#E07A5C', sport: '#D9A43A', focus: '#6A98DE', sleep: '#9A86E0' }
+    : { health: '#D0603F', sport: '#C08612', focus: '#3E72C2', sleep: '#7660C6' }
+);
 
-export const radius = Object.freeze({ sm: 12, tile: 14, md: 16, set: 18, lg: 22, card: 24, xl: 28, round: 999 });
+export const categoryColor = (id) => categoryColors[id] ?? categoryColors.health;
 
-export const space = Object.freeze({ xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 });
+// Nested radius: inner = outer − padding, never below 4.
+export const radius = Object.freeze({ xs: 4, sm: 8, md: 12, lg: 16, xl: 20, round: 999 });
+
+// 4px grid.
+export const space = Object.freeze({ xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 });
 
 export const fontFamilies = Object.freeze({
   400: 'Onest_400Regular',
   500: 'Onest_500Medium',
   600: 'Onest_600SemiBold',
-  700: 'Onest_700Bold',
-  800: 'Onest_800ExtraBold',
 });
 
+// Hierarchy comes from size and color; weights stay at 400–500, 600 only for page titles.
+// `numeric` variants use tabular figures (numbers that sit in columns or change in place).
 export const typeScale = Object.freeze({
-  display: { fontSize: 42, lineHeight: 48, weight: 800, letterSpacing: -0.84 },
-  figure: { fontSize: 34, lineHeight: 40, weight: 800 },
-  h1: { fontSize: 28, lineHeight: 34, weight: 700, letterSpacing: -0.28 },
-  title: { fontSize: 26, lineHeight: 32, weight: 700, letterSpacing: -0.26 },
-  headline: { fontSize: 24, lineHeight: 30, weight: 700 },
-  h2: { fontSize: 21, lineHeight: 27, weight: 700 },
-  numeral: { fontSize: 20, lineHeight: 24, weight: 800 },
-  section: { fontSize: 19, lineHeight: 25, weight: 700 },
-  h3: { fontSize: 17, lineHeight: 23, weight: 700 },
-  bodyStrong: { fontSize: 16, lineHeight: 22, weight: 700 },
+  // Big standalone figures keep proportional digits; tabular ones would gap a "11".
+  display: { fontSize: 40, lineHeight: 44, weight: 500, letterSpacing: -0.8 },
+  figure: { fontSize: 28, lineHeight: 32, weight: 500 },
+  h1: { fontSize: 28, lineHeight: 34, weight: 600 },
+  title: { fontSize: 22, lineHeight: 28, weight: 500 },
+  h2: { fontSize: 20, lineHeight: 26, weight: 500 },
+  numeral: { fontSize: 20, lineHeight: 24, weight: 500, numeric: true },
+  h3: { fontSize: 17, lineHeight: 22, weight: 500 },
+  bodyStrong: { fontSize: 16, lineHeight: 22, weight: 500 },
   body: { fontSize: 15, lineHeight: 22, weight: 400 },
-  label: { fontSize: 14, lineHeight: 20, weight: 600 },
+  label: { fontSize: 14, lineHeight: 20, weight: 500 },
   meta: { fontSize: 13, lineHeight: 18, weight: 400 },
-  small: { fontSize: 12, lineHeight: 16, weight: 500 },
-  tab: { fontSize: 11, lineHeight: 14, weight: 600 },
+  small: { fontSize: 12, lineHeight: 16, weight: 400 },
+  tab: { fontSize: 11, lineHeight: 14, weight: 500 },
 });
 
 /** Minimum touch target (iOS 44pt / Android 48dp). */
@@ -92,3 +141,6 @@ export const TOUCH = 48;
 
 export const SCREEN_PADDING = 20;
 export const TAB_BAR_HEIGHT = 64;
+
+/** Press feedback: a small scale down, the same everywhere. */
+export const PRESS_SCALE = 0.98;

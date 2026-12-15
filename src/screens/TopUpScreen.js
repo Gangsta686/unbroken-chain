@@ -119,11 +119,11 @@ export function TopUpScreen({ onBack }) {
       />
 
       {isWaiting && invoice ? (
-        <Card color={colors.blue}>
+        <Card>
           <AppText variant="bodyStrong" accessibilityLiveRegion="polite">
             {t('topup.waiting')}
           </AppText>
-          <AppText variant="label" weight={400} color={colors.textOnPastel}>
+          <AppText variant="meta" color={colors.text2} isNumeric>
             {t('topup.willGet', { amount: formatAmount(invoice.balance_amount_rub, 'RUB') })}
           </AppText>
           <Button label={t('topup.openAgain')} variant="white" onPress={() => Linking.openURL(invoice.pay_url).catch(() => {})} />

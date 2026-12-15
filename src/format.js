@@ -35,3 +35,9 @@ export function formatWeekRange(t, weekStart) {
 export const rub = (amount) => formatAmount(amount, 'RUB');
 
 export const formatTime = (hour, minute) => `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+
+/** Whole number with thin-space thousands, like money: "4 210" / "4,210". */
+export const formatNumber = (t, value) => {
+  const digits = String(Math.round(Number(value) || 0));
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, t.language === 'ru' ? ' ' : ',');
+};
