@@ -201,7 +201,7 @@ Get-Content all.list |
          has_function_privilege('authenticated', 'public.admin_top_up(text, integer)', 'EXECUTE') as top_up_callable;
   ```
 
-  Если хоть где-то `true`, **не пускайте пользователей** в этот проект: заново примените блоки `revoke`/`grant` из файлов `supabase/migrations/20261127170000_security_hardening.sql` и `supabase/migrations/20261127200000_server_money.sql` и повторите проверку.
+  Если хоть где-то `true`, **не пускайте пользователей** в этот проект: заново примените блоки `revoke`/`grant` из файлов `backend/supabase/migrations/20261127170000_security_hardening.sql` и `backend/supabase/migrations/20261127200000_server_money.sql` и повторите проверку.
 
 - **Realtime** (живые обновления ленты и пари) в копию не входит. Включите его для трёх таблиц в **SQL Editor**:
 
@@ -233,7 +233,7 @@ Remove-Item backup.sql -ErrorAction SilentlyContinue
 - **Что НЕ входит в копию**:
   - файлы из Supabase Storage (картинки и т.п.) и схема `storage`;
   - настройки проекта: провайдеры входа, SMTP, URL-адреса, ключи API;
-  - Edge Functions и их секреты (код функций лежит в репозитории в `supabase/functions`);
+  - Edge Functions и их секреты (код функций лежит в репозитории в `backend/supabase/functions`);
   - владельцы объектов (при восстановлении всё принадлежит пользователю `postgres`); права доступа `GRANT`/`REVOKE` в копию **входят**;
   - другие схемы (`extensions`, `cron`, `realtime` и т.д.) и список таблиц для Realtime (как вернуть — в шаге 5 восстановления).
 - **Если потерять фразу-пароль**, все копии станут бесполезны. Если сменить фразу в секретах, старые копии по-прежнему расшифровываются **старой** фразой.

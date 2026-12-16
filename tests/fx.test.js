@@ -1,13 +1,13 @@
 'use strict';
 
-// Tests for supabase/functions/_shared/fx.ts (loaded through Node's TypeScript type stripping).
+// Tests for backend/supabase/functions/_shared/fx.ts (loaded through Node's TypeScript type stripping).
 // Each test imports a fresh copy of the module, so the in-memory rate cache starts empty.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-const FX_URL = pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', '_shared', 'fx.ts')).href;
+const FX_URL = pathToFileURL(path.join(__dirname, '..', 'backend', 'supabase', 'functions', '_shared', 'fx.ts')).href;
 let copy = 0;
 const loadFresh = () => import(`${FX_URL}?copy=${++copy}`);
 

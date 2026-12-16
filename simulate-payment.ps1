@@ -65,7 +65,7 @@ $pat = Get-SupabaseToken
 $fixFlag = Join-Path $PSScriptRoot ".confirm-payment-fixed.local"
 if (-not (Test-Path $fixFlag)) {
     Write-Host "Применяю фикс SQL-функции confirm_payment..." -ForegroundColor Cyan
-    $migration = Join-Path $PSScriptRoot "supabase\migrations\20260427000005_payments_fix_confirm.sql"
+    $migration = Join-Path $PSScriptRoot "backend\supabase\migrations\20260427000005_payments_fix_confirm.sql"
     if (Test-Path $migration) {
         $sqlText = [System.IO.File]::ReadAllText($migration, [System.Text.Encoding]::UTF8)
         try {

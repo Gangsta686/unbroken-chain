@@ -24,7 +24,7 @@
 - Приложение переписано заново 2026-11-28 (`src/`, `lib/`): 8 экранов (Сегодня, Привычки, Пари, Рейтинг,
   Профиль, Пополнение, Безопасность, Вход) плюс экран блокировки; языки ru/en. Старый код лежит в `legacy/`.
 - Деньги, опыт и итоги пари меняет только сервер, через функции `complete_habit`, `uncomplete_habit`,
-  `join_weekly_challenge`, `log_challenge_set`, `settle_weekly_challenge`. Миграции лежат в `supabase/migrations/`.
+  `join_weekly_challenge`, `log_challenge_set`, `settle_weekly_challenge`. Миграции лежат в `backend/supabase/migrations/`.
 - `payments-webhook` v6 развёрнут: CryptoCloud больше не принимает неподписанные уведомления.
 - Сессия хранится в Keychain/Keystore. Блокировка по отпечатку или Face ID (Face ID работает только
   в dev-сборке или сборке из магазина, в Expo Go нет).

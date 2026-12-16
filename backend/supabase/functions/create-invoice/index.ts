@@ -13,7 +13,7 @@
 // provider, attaches provider_invoice_id + pay_url and returns them to
 // the client.
 //
-// Deploy:  supabase functions deploy create-invoice
+// Deploy (from the backend/ folder):  supabase functions deploy create-invoice
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";

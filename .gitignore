@@ -35,6 +35,8 @@ yarn-error.*
 .env*.local
 supabase/.env.payments
 supabase/.temp/
+backend/supabase/.env*
+backend/supabase/.temp/
 .supabase-token.local
 .confirm-payment-fixed.local
 

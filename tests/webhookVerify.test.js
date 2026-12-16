@@ -1,6 +1,6 @@
 'use strict';
 
-// Tests for supabase/functions/_shared/verify.ts (loaded through Node's TypeScript type stripping).
+// Tests for backend/supabase/functions/_shared/verify.ts (loaded through Node's TypeScript type stripping).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -8,7 +8,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const VERIFY_URL = pathToFileURL(
-  path.join(__dirname, '..', 'supabase', 'functions', '_shared', 'verify.ts')
+  path.join(__dirname, '..', 'backend', 'supabase', 'functions', '_shared', 'verify.ts')
 ).href;
 const load = () => import(VERIFY_URL);
 

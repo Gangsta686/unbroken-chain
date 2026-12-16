@@ -15,7 +15,7 @@
 // idempotent, so a repeated webhook never double-credits.
 //
 // IMPORTANT: deploy with --no-verify-jwt because providers do not send our JWT.
-//   supabase functions deploy payments-webhook --no-verify-jwt
+//   (from the backend/ folder) supabase functions deploy payments-webhook --no-verify-jwt
 
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";

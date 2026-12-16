@@ -28,13 +28,15 @@ if (-not $env:SUPABASE_ACCESS_TOKEN) {
     $env:SUPABASE_ACCESS_TOKEN = $pat.Trim()
 }
 
+$BackendDir = Join-Path $PSScriptRoot "backend"
+
 Write-Host "Деплой create-invoice..." -ForegroundColor Gray
-& supabase functions deploy create-invoice --project-ref $ProjectRef
+& supabase functions deploy create-invoice --workdir $BackendDir --project-ref $ProjectRef
 if ($LASTEXITCODE -ne 0) { Write-Host "create-invoice провален" -ForegroundColor Red; exit 1 }
 Write-Host "  [OK] create-invoice" -ForegroundColor Green
 
 Write-Host "Деплой payments-webhook..." -ForegroundColor Gray
-& supabase functions deploy payments-webhook --no-verify-jwt --project-ref $ProjectRef
+& supabase functions deploy payments-webhook --no-verify-jwt --workdir $BackendDir --project-ref $ProjectRef
 if ($LASTEXITCODE -ne 0) { Write-Host "payments-webhook провален" -ForegroundColor Red; exit 1 }
 Write-Host "  [OK] payments-webhook" -ForegroundColor Green
 

@@ -84,7 +84,7 @@ Write-Host ""
 Write-Host "=== Шаг 3: разрешаю провайдер 'lava' в БД ===" -ForegroundColor Cyan
 $mgmtUrl = "https://api.supabase.com/v1/projects/$ProjectRef/database/query"
 $mgmtHeaders = @{ "Authorization" = "Bearer $pat" }
-$migrationFile = Join-Path $PSScriptRoot "supabase\migrations\20260427000004_payments_add_lava.sql"
+$migrationFile = Join-Path $PSScriptRoot "backend\supabase\migrations\20260427000004_payments_add_lava.sql"
 $sql = [System.IO.File]::ReadAllText($migrationFile, [System.Text.UTF8Encoding]::new($false))
 $payload = [ordered]@{ query = [string]$sql }
 $bodyJson = $payload | ConvertTo-Json -Compress -Depth 3
@@ -103,11 +103,11 @@ try {
 Write-Host ""
 Write-Host "=== Шаг 4: загружаю секреты Lava в Edge Functions ===" -ForegroundColor Cyan
 
-$envFile = Join-Path $PSScriptRoot "supabase\.env.lava"
+$envFile = Join-Path $PSScriptRoot "backend\supabase\.env.lava"
 $envContent = "LAVA_SHOP_ID=$lavaShop`nLAVA_SECRET=$lavaSecret`n"
 [System.IO.File]::WriteAllText($envFile, $envContent, [System.Text.UTF8Encoding]::new($false))
 
-$secretsOut = & supabase secrets set --env-file "supabase\.env.lava" --project-ref $ProjectRef 2>&1
+$secretsOut = & supabase secrets set --env-file "backend\supabase\.env.lava" --project-ref $ProjectRef 2>&1
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  Не удалось загрузить секреты:" -ForegroundColor Red
     Write-Host $secretsOut -ForegroundColor DarkGray
@@ -119,14 +119,15 @@ Write-Host "  [OK] секреты загружены." -ForegroundColor Green
 # --- 5. Redeploy functions -------------------------------------------------
 Write-Host ""
 Write-Host "=== Шаг 5: деплой Edge Functions ===" -ForegroundColor Cyan
+$BackendDir = Join-Path $PSScriptRoot "backend"
 
 Write-Host "  Деплой create-invoice..." -ForegroundColor Gray
-& supabase functions deploy create-invoice --project-ref $ProjectRef
+& supabase functions deploy create-invoice --workdir $BackendDir --project-ref $ProjectRef
 if ($LASTEXITCODE -ne 0) { Write-Host "  create-invoice провален" -ForegroundColor Red; exit 1 }
 Write-Host "  [OK] create-invoice" -ForegroundColor Green
 
 Write-Host "  Деплой payments-webhook..." -ForegroundColor Gray
-& supabase functions deploy payments-webhook --no-verify-jwt --project-ref $ProjectRef
+& supabase functions deploy payments-webhook --no-verify-jwt --workdir $BackendDir --project-ref $ProjectRef
 if ($LASTEXITCODE -ne 0) { Write-Host "  payments-webhook провален" -ForegroundColor Red; exit 1 }
 Write-Host "  [OK] payments-webhook" -ForegroundColor Green
 

@@ -28,8 +28,9 @@ src/components/        design-system pieces (text, buttons, controls, sheets, ta
 src/theme.js           colors, radii, spacing, type scale of the approved pastel design
 lib/                   pure logic with tests (streak, habits, xp, bet, payments, csv, i18n)
                        + thin wrappers (supabase, storage, notifications, export, haptics)
-supabase/migrations/   database changes (security hardening, server-side money)
-supabase/functions/    Edge Functions: create-invoice, payments-webhook
+backend/               server code (Supabase), deployed from this folder
+  supabase/migrations/ database changes (security hardening, server-side money)
+  supabase/functions/  Edge Functions: create-invoice, payments-webhook
 tests/                 unit tests
 legacy/                the previous single-file App.js, kept for reference only
 ```
@@ -40,7 +41,7 @@ legacy/                the previous single-file App.js, kept for reference only
   column grants decide what a signed-in user may touch.
 - Balance, XP, level, streaks and bet results are written **only** by server functions:
   `complete_habit`, `uncomplete_habit`, `join_weekly_challenge`, `log_challenge_set`,
-  `settle_weekly_challenge` (see `supabase/migrations/20261127200000_server_money.sql`).
+  `settle_weekly_challenge` (see `backend/supabase/migrations/20261127200000_server_money.sql`).
   A profile update from the app can change only name, language, notifications and time zone.
 - Top-ups: `create-invoice` creates the invoice, the provider pays, `payments-webhook`
   verifies the provider (CryptoCloud JWT + API re-check, Cryptomus signature, YooKassa API
@@ -58,6 +59,7 @@ legacy/                the previous single-file App.js, kept for reference only
 ## Deploying server code
 
 ```
+cd backend
 supabase db push                                   # migrations
 supabase functions deploy create-invoice
 supabase functions deploy payments-webhook --no-verify-jwt

@@ -96,7 +96,7 @@ Write-Ok "Ключи CryptoCloud приняты."
 
 Write-Step 3 "Применяю SQL-миграции"
 
-$migrationsDir = Join-Path $PSScriptRoot "supabase\migrations"
+$migrationsDir = Join-Path $PSScriptRoot "backend\supabase\migrations"
 if (-not (Test-Path $migrationsDir)) {
     Write-Bad "Папка $migrationsDir не найдена."
     exit 1
@@ -140,7 +140,7 @@ foreach ($f in $migrationFiles) {
 
 Write-Step 4 "Загружаю секреты"
 
-$envPaymentsPath = "supabase\.env.payments"
+$envPaymentsPath = "backend\supabase\.env.payments"
 $envPaymentsContent = @"
 CRYPTOCLOUD_API_KEY=$ccApiKey
 CRYPTOCLOUD_SHOP_ID=$ccShop
@@ -164,8 +164,10 @@ Write-Ok "Секреты загружены."
 
 Write-Step 5 "Деплой Edge Functions"
 
+$BackendDir = Join-Path $PSScriptRoot "backend"
+
 Write-Info "Деплой create-invoice ..."
-$createOut = & supabase functions deploy create-invoice --project-ref $ProjectRef 2>&1
+$createOut = & supabase functions deploy create-invoice --workdir $BackendDir --project-ref $ProjectRef 2>&1
 if ($LASTEXITCODE -ne 0) {
     Write-Bad "Деплой create-invoice провалился:"
     Write-Host $createOut -ForegroundColor DarkGray
@@ -174,7 +176,7 @@ if ($LASTEXITCODE -ne 0) {
 Write-Ok "create-invoice задеплоен."
 
 Write-Info "Деплой payments-webhook ..."
-$webhookOut = & supabase functions deploy payments-webhook --no-verify-jwt --project-ref $ProjectRef 2>&1
+$webhookOut = & supabase functions deploy payments-webhook --no-verify-jwt --workdir $BackendDir --project-ref $ProjectRef 2>&1
 if ($LASTEXITCODE -ne 0) {
     Write-Bad "Деплой payments-webhook провалился:"
     Write-Host $webhookOut -ForegroundColor DarkGray
