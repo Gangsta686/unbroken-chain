@@ -2,15 +2,30 @@
 
 import React, { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../components/AppText';
 import { SectionTitle } from '../components/Layout';
 import { HEAT_WEEKS, countedDays, heatmapWeeks } from '../../lib/heatmap';
 import { ACHIEVEMENTS } from '../../lib/achievements';
 import { colors, heatColors, radius, space } from '../theme';
+import { Medal, MedalSlot } from '../components/Medal';
 import { formatNumber } from '../format';
 
 const HEAT_LABEL_ROWS = [0, 2, 4]; // Mon, Wed, Fri
+
+// How hard a badge is to earn decides its metal. Badges not listed are bronze.
+const MEDAL_TIER = Object.freeze({
+  five_habits: 'silver',
+  done_50: 'silver',
+  streak_7: 'silver',
+  level_5: 'silver',
+  first_win: 'silver',
+  private_room: 'silver',
+  all_categories: 'silver',
+  done_200: 'gold',
+  streak_30: 'gold',
+  level_10: 'gold',
+  wins_5: 'gold',
+});
 const LABEL_MAX_SCALE = 1.2;
 
 const initialsOf = (name) =>
@@ -153,9 +168,7 @@ export function BadgeGrid({ t, unlocked }) {
         const title = t(`achievements.${a.code}.title`);
         return (
           <View key={a.code} accessible accessibilityLabel={title} accessibilityState={{ disabled: !isOn }} style={styles.badge}>
-            <View style={[styles.badgeIcon, isOn ? styles.badgeOn : styles.badgeOff]}>
-              <Ionicons name={a.icon} size={22} color={isOn ? colors.text : colors.muted} />
-            </View>
+            {isOn ? <Medal tier={MEDAL_TIER[a.code] ?? 'bronze'} icon={a.icon} /> : <MedalSlot icon={a.icon} />}
             <AppText variant="small" color={isOn ? colors.text : colors.text2} numberOfLines={2} style={styles.badgeText}>
               {title}
             </AppText>
@@ -207,8 +220,5 @@ const styles = StyleSheet.create({
   legendCell: { width: 12, height: 12, borderRadius: 3 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg },
   badge: { width: '25%', paddingHorizontal: space.xs, alignItems: 'center', gap: space.sm },
-  badgeIcon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  badgeOn: { backgroundColor: colors.raised },
-  badgeOff: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
   badgeText: { textAlign: 'center' },
 });

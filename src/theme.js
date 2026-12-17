@@ -105,6 +105,18 @@ export const categoryColors = Object.freeze(
 
 export const categoryColor = (id) => categoryColors[id] ?? categoryColors.health;
 
+/**
+ * Badge medals. The metal says how hard the badge is to earn: bronze, silver, gold.
+ * Each metal is one hue in four steps: a light and a dark edge for the bevel, the face,
+ * and the ink of the embossed icon. Medals are objects with their own light, so both
+ * themes use the same metals.
+ */
+export const medalColors = Object.freeze({
+  bronze: Object.freeze({ light: '#EFCBA8', face: '#D39A6A', dark: '#8C5931', ink: '#5A361C' }),
+  silver: Object.freeze({ light: '#F4F5F6', face: '#CDD2D7', dark: '#8F969E', ink: '#454B53' }),
+  gold: Object.freeze({ light: '#F7E4A3', face: '#E0B856', dark: '#A27A22', ink: '#5F430B' }),
+});
+
 // Nested radius: inner = outer − padding, never below 4.
 export const radius = Object.freeze({ xs: 4, sm: 8, md: 12, lg: 16, xl: 20, round: 999 });
 
