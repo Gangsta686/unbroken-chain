@@ -12,7 +12,6 @@ import { useBet } from '../state/BetContext';
 import { useToast } from '../state/ToastContext';
 import { diffNewAchievements, ACHIEVEMENTS } from '../../lib/achievements';
 import { prizeMultiplier } from '../../lib/xp';
-import { exportMyData } from '../exportData';
 import { colors, PRESS_SCALE, radius, space } from '../theme';
 import { rub } from '../format';
 
@@ -39,12 +38,6 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
       }),
     [habits, completions, bestChain, levelInfo, wins]
   );
-
-  const exportData = async () => {
-    const res = await exportMyData({ habits, completions, todayKey });
-    if (res.ok) showToast('success', t('profile.exportDone'));
-    else showToast('error', t('common.errorGeneric'));
-  };
 
   const changeLanguage = (lang) => {
     setLanguage(lang);
@@ -135,7 +128,6 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
             ]}
           />
         </View>
-        <ListRow title={t('profile.export')} onPress={exportData} />
       </ListGroup>
 
       <Button label={t('profile.signOut')} variant="danger" onPress={handleSignOut} />

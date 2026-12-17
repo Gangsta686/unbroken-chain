@@ -26,7 +26,7 @@ src/state/             SessionContext (auth, language), DataContext (profile, ha
 src/screens/           Today, Habits, Bet, Rating, Profile, TopUp, Security, Auth
 src/components/        design-system pieces (text, buttons, controls, sheets, tab bar)
 src/theme.js           colors, radii, spacing, type scale of the approved pastel design
-lib/                   pure logic with tests (streak, habits, xp, bet, payments, csv, i18n)
+lib/                   pure logic with tests (streak, habits, xp, bet, payments, i18n)
                        + thin wrappers (supabase, storage, notifications, export, haptics)
 supabase/migrations/   database changes (security hardening, server-side money)
 supabase/functions/    Edge Functions: create-invoice, payments-webhook

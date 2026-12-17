@@ -10,7 +10,6 @@ import { useData } from '../state/DataContext';
 import { useToast } from '../state/ToastContext';
 import { useInvoices } from '../hooks/useInvoices';
 import { useLock } from '../state/LockContext';
-import { exportMyData } from '../exportData';
 import { GRACE_OPTIONS } from '../../lib/appLock';
 import { colors, space } from '../theme';
 
@@ -22,7 +21,7 @@ const styles = StyleSheet.create({
 
 export function SecurityScreen({ onBack }) {
   const { t, user, resetPassword, signOut } = useSession();
-  const { habits, completions, todayKey, reportError } = useData();
+  const { reportError } = useData();
   const { showToast } = useToast();
   const { invoices } = useInvoices(reportError);
   const lock = useLock();
@@ -56,11 +55,6 @@ export function SecurityScreen({ onBack }) {
   const changeGrace = async (id) => {
     const res = await lock.setGrace(Number(id));
     if (!res.ok) showToast('error', t(`lock.${res.reason}`));
-  };
-
-  const download = async () => {
-    const res = await exportMyData({ habits, completions, todayKey });
-    showToast(res.ok ? 'success' : 'error', res.ok ? t('profile.exportDone') : t('common.errorGeneric'));
   };
 
   return (
@@ -140,13 +134,6 @@ export function SecurityScreen({ onBack }) {
       <View style={styles.section}>
         <SectionTitle size="sm" title={t('security.payments')} />
         <InvoiceList t={t} invoices={invoices} />
-      </View>
-
-      <View style={styles.section}>
-        <SectionTitle size="sm" title={t('security.data')} />
-        <ListGroup>
-          <ListRow icon="download-outline" iconTint title={t('security.export')} onPress={download} isFirst />
-        </ListGroup>
       </View>
     </Screen>
   );
