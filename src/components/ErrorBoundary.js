@@ -1,8 +1,8 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { AppText } from './AppText';
 import { Button } from './Button';
-import { colors, SCREEN_PADDING } from '../theme';
+import { colors, createStyles, SCREEN_PADDING } from '../theme';
 
 /**
  * Last line of defence against a white screen. React still needs a class for error boundaries.
@@ -33,6 +33,6 @@ export class ErrorBoundary extends React.Component {
   }
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   center: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: SCREEN_PADDING, gap: 16 },
-});
+}));

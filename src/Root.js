@@ -1,7 +1,7 @@
 // Chooses what to show: config error, restoring session, sign-in, or the app (with its lock).
 
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { AppText } from './components/AppText';
 import { AuthScreen } from './screens/AuthScreen';
 import { LockScreen, PrivacyCover } from './screens/LockScreen';
@@ -10,7 +10,7 @@ import { useSession } from './state/SessionContext';
 import { useLock } from './state/LockContext';
 import { DataProvider } from './state/DataContext';
 import { BetProvider } from './state/BetContext';
-import { colors, SCREEN_PADDING } from './theme';
+import { colors, createStyles, SCREEN_PADDING } from './theme';
 
 function Splash({ label }) {
   return (
@@ -63,8 +63,8 @@ export function Root() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   fill: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: SCREEN_PADDING, gap: 12 },
   text: { textAlign: 'center' },
-});
+}));

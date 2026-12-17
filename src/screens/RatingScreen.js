@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { AppText } from '../components/AppText';
 import { EmptyState, Screen, ScreenHeader } from '../components/Layout';
 import { useSession } from '../state/SessionContext';
 import { useData } from '../state/DataContext';
 import { supabase } from '../../lib/supabase';
 import { fetchLeaderboard } from '../../lib/api';
-import { colors, radius, space } from '../theme';
+import { colors, createStyles, radius, space } from '../theme';
 import { formatNumber } from '../format';
 
 const initialsOf = (name) =>
@@ -93,7 +93,7 @@ export function RatingScreen({ isActive }) {
 }
 
 // Frame 16 with 8 padding: rows take radius 8 (nested).
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   list: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: space.sm, gap: space.xs },
   row: { minHeight: 56, paddingHorizontal: space.sm, borderRadius: radius.sm, flexDirection: 'row', alignItems: 'center', gap: space.md },
   meRow: { backgroundColor: colors.amberSoft },
@@ -102,4 +102,4 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   name: { flexShrink: 1 },
-});
+}));

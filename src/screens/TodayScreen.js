@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../components/AppText';
 import { Button } from '../components/Button';
@@ -10,7 +10,7 @@ import { useSession } from '../state/SessionContext';
 import { useData } from '../state/DataContext';
 import { useBet } from '../state/BetContext';
 import { habitHistory, isRequiredOn, isoWeekday, weekStrip } from '../../lib/habits';
-import { colors, PRESS_SCALE, radius, space } from '../theme';
+import { colors, createStyles, PRESS_SCALE, radius, space } from '../theme';
 import { formatShortDate, rub } from '../format';
 
 export function TodayScreen({ onOpenTopUp, onOpenBet, onAddHabit }) {
@@ -157,7 +157,7 @@ export function TodayScreen({ onOpenTopUp, onOpenBet, onAddHabit }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   flex: { flex: 1, minWidth: 0, gap: 2 },
   gap2: { gap: 2 },
   gap12: { gap: space.md },
@@ -189,4 +189,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: space.lg,
   },
-});
+}));

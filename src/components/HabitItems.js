@@ -1,12 +1,12 @@
 // Habit rows: compact (Today list) and full card with history (Habits).
 
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
 import { CheckButton } from './Controls';
 import { DayCells } from './Progress';
-import { categoryColor, colors, PRESS_SCALE, radius, space } from '../theme';
+import { categoryColor, colors, createStyles, PRESS_SCALE, radius, space } from '../theme';
 
 /** Title with the area marker in front; meta starts on the same line as the title. */
 function HabitTitle({ habit, meta, metaExtra, isDone, variant }) {
@@ -91,7 +91,7 @@ const DOT = 8;
 // Line height of both title variants (h3, bodyStrong): the dot centers on the first line.
 const TITLE_LINE = 22;
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   titleRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   text: { flex: 1, minWidth: 0, gap: 2 },
@@ -128,4 +128,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   morePressed: { backgroundColor: colors.pressed, transform: [{ scale: PRESS_SCALE }] },
-});
+}));

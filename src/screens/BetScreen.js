@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { AppText } from '../components/AppText';
 import { Button, IconButton } from '../components/Button';
 import { Segmented } from '../components/Controls';
@@ -10,16 +10,16 @@ import { useSession } from '../state/SessionContext';
 import { useData } from '../state/DataContext';
 import { useBet } from '../state/BetContext';
 import { useToast } from '../state/ToastContext';
-import { colors, radius, space } from '../theme';
+import { colors, createStyles, radius, space, themed } from '../theme';
 import { formatWeekRange, rub } from '../format';
 
 const HEADER_BUTTON = 44;
 
-const STATUS_LOOK = {
+const STATUS_LOOK = themed(() => ({
   in_progress: { dot: colors.muted, fg: colors.text2, key: 'bet.statusIn' },
   success: { dot: colors.green, fg: colors.greenText, key: 'bet.statusWon' },
   fail: { dot: colors.red, fg: colors.redText, key: 'bet.statusLost' },
-};
+}));
 
 export function BetScreen({ onOpenTopUp }) {
   const { t } = useSession();
@@ -170,7 +170,7 @@ export function BetScreen({ onOpenTopUp }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   stack: { gap: space.lg },
   flex: { flex: 1, minWidth: 0, gap: 2 },
   group: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, paddingHorizontal: space.lg },
@@ -181,4 +181,4 @@ const styles = StyleSheet.create({
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   rule: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   ruleMark: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text2, marginTop: 9 },
-});
+}));

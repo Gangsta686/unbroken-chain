@@ -1,10 +1,10 @@
 // Hour/minute picker with +/- buttons (no native picker dependency).
 
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { AppText } from './AppText';
 import { IconButton } from './Button';
-import { colors, radius, space } from '../theme';
+import { colors, createStyles, radius, space } from '../theme';
 
 const MINUTE_STEP = 5;
 const wrap = (value, size) => ((value % size) + size) % size;
@@ -46,8 +46,8 @@ function Unit({ value, onMinus, onPlus, minusLabel, plusLabel, label }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.raised, borderRadius: radius.md, padding: space.sm },
   unit: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   value: { minWidth: 32, textAlign: 'center' },
-});
+}));

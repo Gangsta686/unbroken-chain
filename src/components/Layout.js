@@ -1,11 +1,11 @@
 // Screen scaffolding and static building blocks.
 
 import React from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors, PRESS_SCALE, radius, SCREEN_PADDING, space, TAB_BAR_HEIGHT } from '../theme';
+import { colors, createStyles, PRESS_SCALE, radius, SCREEN_PADDING, space, TAB_BAR_HEIGHT } from '../theme';
 
 const DEFAULT_GAP = space.lg;
 
@@ -186,7 +186,7 @@ export function BalancePill({ amountText, onPress, label }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: SCREEN_PADDING },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, marginBottom: space.xs },
@@ -226,4 +226,4 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   balancePressed: { backgroundColor: colors.raised, transform: [{ scale: PRESS_SCALE }] },
-});
+}));

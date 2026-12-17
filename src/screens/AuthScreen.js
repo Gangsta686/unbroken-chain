@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../components/AppText';
@@ -7,7 +7,7 @@ import { Button } from '../components/Button';
 import { TextField } from '../components/Controls';
 import { useSession } from '../state/SessionContext';
 import { useLock } from '../state/LockContext';
-import { colors, radius, SCREEN_PADDING, space } from '../theme';
+import { colors, createStyles, radius, SCREEN_PADDING, space } from '../theme';
 
 export function AuthScreen() {
   const { t, signIn, signUp, resetPassword } = useSession();
@@ -108,7 +108,7 @@ export function AuthScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   fill: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: SCREEN_PADDING, gap: space.sm },
   logo: { width: 64, height: 64, borderRadius: radius.lg, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space.md },
@@ -116,4 +116,4 @@ const styles = StyleSheet.create({
   form: { gap: space.md },
   message: { borderRadius: radius.md, padding: space.md },
   link: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-});
+}));

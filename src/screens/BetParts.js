@@ -1,7 +1,7 @@
 // Pieces of the weekly bet screen.
 
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../components/AppText';
 import { Button } from '../components/Button';
@@ -10,7 +10,7 @@ import { Card } from '../components/Layout';
 import { DayCells } from '../components/Progress';
 import { ENTRY_FEE, MAX_PARTICIPANTS, SETS_PER_DAY, exerciseForDay } from '../../lib/challengeUtils';
 import { payoutForWin, prizeMultiplier } from '../../lib/xp';
-import { colors, PRESS_SCALE, radius, space } from '../theme';
+import { colors, createStyles, PRESS_SCALE, radius, space } from '../theme';
 import { formatShortDate, formatWeekRange, rub } from '../format';
 
 const DASHES = 40;
@@ -265,7 +265,7 @@ export function JoinCard({ t, weekStart, todayKey, balance, level, defaultName, 
 
 const NOTCH = 16;
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   flex: { flex: 1, minWidth: 0 },
   gap2: { gap: 2 },
   gap4: { gap: space.xs },
@@ -317,4 +317,4 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, paddingTop: space.md, paddingHorizontal: space.sm, paddingBottom: space.sm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendBox: { width: 10, height: 10, borderRadius: 3, borderWidth: 1.5 },
-});
+}));

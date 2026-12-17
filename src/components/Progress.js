@@ -7,7 +7,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors, radius } from '../theme';
+import { colors, radius, themed } from '../theme';
 
 /** One segment per required habit; done segments are ink. */
 export function ProgressSegments({ segments, label }) {
@@ -30,13 +30,13 @@ function linkColor(left, right) {
   return 'transparent';
 }
 
-const DAY_LOOK = {
+const DAY_LOOK = themed(() => ({
   done: { bg: colors.green, border: colors.green, fg: colors.white, icon: 'checkmark', iconSize: 18 },
   missed: { bg: colors.redSoft, border: colors.redSoft, fg: colors.redText, icon: 'close', iconSize: 16 },
   today: { bg: colors.surface, border: colors.text, fg: colors.text },
   rest: { bg: colors.raised, border: colors.raised, fg: colors.text2 },
   upcoming: { bg: colors.raised, border: colors.raised, fg: colors.text2 },
-};
+}));
 
 /**
  * The week as a chain: Monday to Sunday, counted days joined by links.
@@ -92,19 +92,19 @@ export function WeekStrip({ days, names, todayKey, describe }) {
 }
 
 // Scoreboard cells: the day of the whole bet (green / red / today / ahead).
-const BOARD_LOOK = {
+const BOARD_LOOK = themed(() => ({
   done: { backgroundColor: colors.green, borderColor: colors.green },
   missed: { backgroundColor: colors.red, borderColor: colors.red },
   today: { backgroundColor: colors.surface, borderColor: colors.text },
   upcoming: { backgroundColor: colors.raised, borderColor: colors.raised },
-};
+}));
 
 // Habit history: done takes the category color, a miss is an empty box.
-const HABIT_LOOK = {
+const HABIT_LOOK = themed(() => ({
   missed: { backgroundColor: colors.surface, borderColor: colors.border },
   today: { backgroundColor: colors.surface, borderColor: colors.text },
   upcoming: { backgroundColor: colors.raised, borderColor: colors.raised },
-};
+}));
 
 function cellLook(state, variant, doneColor) {
   if (state === 'done') return { backgroundColor: doneColor, borderColor: doneColor };

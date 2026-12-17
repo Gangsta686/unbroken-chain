@@ -14,7 +14,8 @@ import { SessionProvider } from './src/state/SessionContext';
 import { ToastProvider } from './src/state/ToastContext';
 import { LockProvider } from './src/state/LockContext';
 import { Root } from './src/Root';
-import { colors, isDark } from './src/theme';
+import { ThemeContext, useThemeController } from './src/state/ThemeContext';
+import { colors } from './src/theme';
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
@@ -22,22 +23,25 @@ export default function App() {
     Onest_500Medium,
     Onest_600SemiBold,
   });
+  const themeState = useThemeController();
 
-  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if ((!fontsLoaded && !fontError) || !themeState.isReady) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   setCustomFontsReady(fontsLoaded && !fontError);
 
   return (
+    <ThemeContext.Provider value={themeState}>
     <SafeAreaProvider>
       <ErrorBoundary>
         <SessionProvider>
           <ToastProvider>
             <LockProvider>
-              <StatusBar style={isDark ? 'light' : 'dark'} />
+              <StatusBar style={themeState.theme === 'dark' ? 'light' : 'dark'} />
               <Root />
             </LockProvider>
           </ToastProvider>
         </SessionProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
+    </ThemeContext.Provider>
   );
 }

@@ -1,12 +1,12 @@
 // Profile widgets: account and level, stat tiles, activity heatmap, badges.
 
 import React, { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { AppText } from '../components/AppText';
 import { SectionTitle } from '../components/Layout';
 import { HEAT_WEEKS, countedDays, heatmapWeeks } from '../../lib/heatmap';
 import { ACHIEVEMENTS } from '../../lib/achievements';
-import { colors, heatColors, radius, space } from '../theme';
+import { colors, createStyles, heatColors, radius, space, themed } from '../theme';
 import { Medal, MedalSlot } from '../components/Medal';
 import { formatNumber } from '../format';
 
@@ -99,9 +99,9 @@ export function StatTiles({ items }) {
   );
 }
 
-const HEAT_LEVEL_STYLES = heatColors.map((c) => Object.freeze({ backgroundColor: c, borderColor: c }));
-const COUNTED = heatColors.length - 1;
-const HEAT_FUTURE = Object.freeze({ backgroundColor: 'transparent', borderColor: heatColors[0] });
+const HEAT_LEVEL_STYLES = themed(() => heatColors().map((c) => Object.freeze({ backgroundColor: c, borderColor: c })));
+const COUNTED = heatColors().length - 1;
+const HEAT_FUTURE = themed(() => ({ backgroundColor: 'transparent', borderColor: heatColors()[0] }));
 
 /** Bordered activity card: 13 week columns × 7 weekday rows, today outlined, future days empty. */
 export function Heatmap({ t, todayKey, completeKeys, completions, habits }) {
@@ -148,7 +148,7 @@ export function Heatmap({ t, todayKey, completeKeys, completions, habits }) {
         <AppText variant="small" color={colors.text2}>
           {t('profile.less')}
         </AppText>
-        {heatColors.map((c) => (
+        {heatColors().map((c) => (
           <View key={c} style={[styles.legendCell, { backgroundColor: c }]} />
         ))}
         <AppText variant="small" color={colors.text2}>
@@ -182,9 +182,9 @@ export function BadgeGrid({ t, unlocked }) {
 const HEAT_CELL = 18;
 const HEAT_GAP = 4;
 
-const panel = { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface };
+const panel = themed(() => ({ borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface }));
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   flex: { flex: 1, minWidth: 0 },
   account: { gap: space.lg },
   accountRow: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     right: '30%',
     bottom: -(HEAT_GAP + 3),
     height: HEAT_GAP + 4,
-    backgroundColor: heatColors[heatColors.length - 1],
+    backgroundColor: heatColors()[COUNTED],
   },
   heatToday: { borderColor: colors.text },
   heatLegend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.xs },
@@ -221,4 +221,4 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.lg },
   badge: { width: '25%', paddingHorizontal: space.xs, alignItems: 'center', gap: space.sm },
   badgeText: { textAlign: 'center' },
-});
+}));

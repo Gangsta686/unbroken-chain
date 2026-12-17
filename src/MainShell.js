@@ -2,7 +2,7 @@
 // No navigation library: a tab id and an optional overlay route are enough here.
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { TabBar } from './components/TabBar';
 import { TodayScreen } from './screens/TodayScreen';
 import { HabitsScreen } from './screens/HabitsScreen';
@@ -13,7 +13,7 @@ import { TopUpScreen } from './screens/TopUpScreen';
 import { SecurityScreen } from './screens/SecurityScreen';
 import { useSession } from './state/SessionContext';
 import { useData } from './state/DataContext';
-import { colors } from './theme';
+import { colors, createStyles } from './theme';
 
 export function MainShell() {
   const { t } = useSession();
@@ -73,6 +73,6 @@ export function MainShell() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   fill: { flex: 1, backgroundColor: colors.bg },
-});
+}));

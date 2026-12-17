@@ -1,10 +1,10 @@
 // Small interactive controls: segmented tabs, choice chips, the round check button, text field.
 
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors, fontFamilies, isDark, PRESS_SCALE, radius, space } from '../theme';
+import { colors, createStyles, fontFamilies, isDarkTheme, PRESS_SCALE, radius, space } from '../theme';
 
 /** @param {{options: {id:string,label:string,count?:number}[], value:string, onChange:(id:string)=>void, label:string}} props */
 export function Segmented({ options, value, onChange, label }) {
@@ -107,7 +107,7 @@ export function TextField({ label, value, onChangeText, error, style, onFocus, o
         value={value}
         onChangeText={onChangeText}
         placeholderTextColor={colors.text2}
-        keyboardAppearance={isDark ? 'dark' : 'light'}
+        keyboardAppearance={isDarkTheme() ? 'dark' : 'light'}
         onFocus={handleFocus}
         onBlur={handleBlur}
         style={[styles.input, isFocused && styles.inputFocused, error ? styles.inputError : null]}
@@ -122,7 +122,7 @@ export function TextField({ label, value, onChangeText, error, style, onFocus, o
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   // Track 12 with 4 padding: selected item takes radius 8 (nested).
   segment: { flexDirection: 'row', gap: space.xs, padding: space.xs, borderRadius: radius.md, backgroundColor: colors.raised },
   segmentItem: { flex: 1, minHeight: 40, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
@@ -175,4 +175,4 @@ const styles = StyleSheet.create({
   },
   inputFocused: { borderColor: colors.text },
   inputError: { borderColor: colors.red },
-});
+}));

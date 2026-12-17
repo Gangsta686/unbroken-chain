@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { AppText } from '../components/AppText';
 import { Button, IconButton } from '../components/Button';
 import { Segmented } from '../components/Controls';
@@ -10,7 +10,7 @@ import { useSession } from '../state/SessionContext';
 import { useData } from '../state/DataContext';
 import { addDays } from '../../lib/streak';
 import { dayProgress, habitHistory, weekStartOf } from '../../lib/habits';
-import { colors, radius, space } from '../theme';
+import { colors, createStyles, radius, space } from '../theme';
 import { formatLongDate, formatTime } from '../format';
 
 const EDITABLE_DAYS_BACK = 1;
@@ -150,7 +150,7 @@ export function HabitsScreen({ isEditorOpen, onOpenEditor, onCloseEditor }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   days: { flexDirection: 'row', gap: space.xs },
   day: { flex: 1, minHeight: 64, paddingVertical: space.sm, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', gap: 2 },
   daySelected: { backgroundColor: colors.text },
@@ -160,4 +160,4 @@ const styles = StyleSheet.create({
   dotToday: { backgroundColor: colors.text },
   dotOnDark: { backgroundColor: colors.onInk },
   list: { gap: space.sm },
-});
+}));

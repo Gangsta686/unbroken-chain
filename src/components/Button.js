@@ -1,18 +1,18 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors, PRESS_SCALE, radius, space, TOUCH } from '../theme';
+import { colors, createStyles, PRESS_SCALE, radius, space, themed, TOUCH } from '../theme';
 
 // Normal, pressed and disabled looks per variant. `outline` variants carry a hairline.
-const VARIANTS = {
+const VARIANTS = themed(() => ({
   primary: { bg: colors.text, fg: colors.onInk, pressedBg: colors.pressedDark, offBg: colors.track, offFg: colors.muted },
   soft: { bg: colors.raised, fg: colors.text, pressedBg: colors.pressed, offBg: colors.raised, offFg: colors.disabledText },
   pill: { bg: colors.raised, fg: colors.text, pressedBg: colors.pressed, offBg: colors.raised, offFg: colors.disabledText },
   dashed: { bg: 'transparent', fg: colors.text, pressedBg: colors.raised, offBg: 'transparent', offFg: colors.disabledText },
   danger: { bg: colors.surface, fg: colors.redText, pressedBg: colors.redSoft, offBg: colors.surface, offFg: colors.disabledText, outline: true },
   white: { bg: colors.surface, fg: colors.text, pressedBg: colors.raised, offBg: colors.surface, offFg: colors.disabledText, outline: true },
-};
+}));
 
 /**
  * @param {{label: string, onPress: () => void, variant?: keyof VARIANTS, icon?: string,
@@ -77,7 +77,7 @@ export function IconButton({ icon, label, onPress, variant = 'soft', size = 44, 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   base: {
     minHeight: TOUCH,
     borderRadius: radius.md,
@@ -91,4 +91,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   pressed: { transform: [{ scale: PRESS_SCALE }] },
   icon: { alignItems: 'center', justifyContent: 'center' },
-});
+}));

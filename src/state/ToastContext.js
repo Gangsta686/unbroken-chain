@@ -2,16 +2,16 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AccessibilityInfo, Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '../components/AppText';
-import { colors, radius, space } from '../theme';
+import { colors, radius, space, themed } from '../theme';
 
 const ToastContext = createContext({ showToast: () => {} });
 
 const DURATION_MS = 3200;
-const KIND_STYLES = {
+const KIND_STYLES = themed(() => ({
   success: { backgroundColor: colors.greenSoft, color: colors.greenText },
   error: { backgroundColor: colors.redSoft, color: colors.redText },
   info: { backgroundColor: colors.text, color: colors.onInk },
-};
+}));
 
 export function ToastProvider({ children }) {
   const [toast, setToast] = useState(null);

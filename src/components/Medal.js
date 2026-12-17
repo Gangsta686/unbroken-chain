@@ -4,7 +4,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, isDark, medalColors } from '../theme';
+import { colors, createStyles, isDarkTheme, medalColors } from '../theme';
 
 const VIEW = 56;
 const CENTER = VIEW / 2;
@@ -28,7 +28,7 @@ export function Medal({ tier = 'bronze', icon, size = VIEW }) {
   const rimId = `medal-rim-${tier}`;
   const faceId = `medal-face-${tier}`;
   return (
-    <View style={[styles.medal, { width: size, height: size, borderRadius: size / 2, backgroundColor: metal.face }, !isDark && styles.lift]}>
+    <View style={[styles.medal, { width: size, height: size, borderRadius: size / 2, backgroundColor: metal.face }, !isDarkTheme() && styles.lift]}>
       <Svg width={size} height={size} viewBox={`0 0 ${VIEW} ${VIEW}`} style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id={rimId} x1="0" y1="0" x2="1" y2="1">
@@ -63,7 +63,7 @@ export function MedalSlot({ icon, size = VIEW }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   medal: { alignItems: 'center', justifyContent: 'center' },
   lift: {
     shadowColor: colors.shadow,
@@ -79,4 +79,4 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: colors.border,
   },
-});
+}));

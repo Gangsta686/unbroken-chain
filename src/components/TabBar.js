@@ -1,9 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from './AppText';
-import { colors, radius, space, TAB_BAR_HEIGHT } from '../theme';
+import { colors, createStyles, radius, space, TAB_BAR_HEIGHT } from '../theme';
 
 export const TABS = Object.freeze([
   { id: 'today', icon: 'home-outline', activeIcon: 'home' },
@@ -42,7 +42,7 @@ export function TabBar({ current, onChange, t }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   bar: {
     position: 'absolute',
     left: 0,
@@ -59,4 +59,4 @@ const styles = StyleSheet.create({
   item: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: space.xs },
   iconWrap: { width: 48, height: 28, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   iconWrapSelected: { backgroundColor: colors.raised },
-});
+}));

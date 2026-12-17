@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../components/AppText';
 import { Button } from '../components/Button';
@@ -10,9 +10,10 @@ import { useSession } from '../state/SessionContext';
 import { useData } from '../state/DataContext';
 import { useBet } from '../state/BetContext';
 import { useToast } from '../state/ToastContext';
+import { useTheme } from '../state/ThemeContext';
 import { diffNewAchievements, ACHIEVEMENTS } from '../../lib/achievements';
 import { prizeMultiplier } from '../../lib/xp';
-import { colors, PRESS_SCALE, radius, space } from '../theme';
+import { colors, createStyles, PRESS_SCALE, radius, space } from '../theme';
 import { rub } from '../format';
 
 const PROFILE_GAP = space.xxl;
@@ -22,6 +23,7 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
   const data = useData();
   const bet = useBet();
   const { showToast } = useToast();
+  const { theme, setTheme } = useTheme();
   const { profile, habits, completions, todayKey, completeKeys, chain, bestChain, levelInfo } = data;
 
   const wins = bet.myBets.filter((b) => b.status === 'success').length;
@@ -128,6 +130,7 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
             ]}
           />
         </View>
+        <ListRow title={t('profile.darkTheme')} switchValue={theme === 'dark'} onSwitch={(on) => setTheme(on ? 'dark' : 'light')} />
       </ListGroup>
 
       <Button label={t('profile.signOut')} variant="danger" onPress={handleSignOut} />
@@ -135,7 +138,7 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   flex: { flex: 1, minWidth: 0, gap: 2 },
   section: { gap: space.md },
   balance: {
@@ -163,4 +166,4 @@ const styles = StyleSheet.create({
   securityPressed: { backgroundColor: colors.raised, transform: [{ scale: PRESS_SCALE }] },
   securityIcon: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   languageRow: { gap: space.sm, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.line },
-});
+}));

@@ -1,10 +1,10 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { AppText } from './AppText';
 import { formatAmount } from '../../lib/payments';
-import { colors, space } from '../theme';
+import { colors, createStyles, space, themed } from '../theme';
 
-const STATUS_COLOR = { paid: colors.greenText, pending: colors.blueText, failed: colors.redText, expired: colors.text2 };
+const STATUS_COLOR = themed(() => ({ paid: colors.greenText, pending: colors.blueText, failed: colors.redText, expired: colors.text2 }));
 
 export function InvoiceList({ t, invoices }) {
   if (invoices.length === 0) {
@@ -44,8 +44,8 @@ export function InvoiceList({ t, invoices }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
   border: { borderTopWidth: 1, borderTopColor: colors.line },
   flex: { flex: 1, gap: 2 },
-});
+}));

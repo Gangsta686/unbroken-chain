@@ -4,7 +4,7 @@ import React from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from './AppText';
-import { colors, radius, space } from '../theme';
+import { colors, createStyles, radius, space } from '../theme';
 
 export function Sheet({ isOpen, onClose, title, subtitle, closeLabel, children }) {
   const insets = useSafeAreaInsets();
@@ -34,7 +34,7 @@ export function Sheet({ isOpen, onClose, title, subtitle, closeLabel, children }
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   fill: { flex: 1, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.scrim },
   panel: {
@@ -47,4 +47,4 @@ const styles = StyleSheet.create({
   },
   grabber: { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border, alignSelf: 'center', marginBottom: space.lg },
   body: { gap: space.md, paddingBottom: space.sm },
-});
+}));

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../components/AppText';
 import { Button } from '../components/Button';
-import { colors, radius, SCREEN_PADDING, space } from '../theme';
+import { colors, createStyles, radius, SCREEN_PADDING, space } from '../theme';
 
 function Logo() {
   return (
@@ -65,7 +65,7 @@ export function PrivacyCover() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   fill: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: colors.bg,
@@ -77,4 +77,4 @@ const styles = StyleSheet.create({
   logo: { width: 64, height: 64, borderRadius: radius.lg, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
   text: { textAlign: 'center' },
   actions: { gap: space.md },
-});
+}));

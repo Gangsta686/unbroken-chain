@@ -7,7 +7,11 @@
 //   - amber: the weekly bet, the one warm surface in the app;
 //   - category colors: a small marker next to a habit, never a whole card.
 //
-// The scheme is chosen at build time: EXPO_PUBLIC_THEME=dark builds the dark one, anything else the light one.
+// The person switches the scheme in Profile; EXPO_PUBLIC_THEME=dark only sets the default.
+// `colors` and every sheet made with createStyles read the active scheme when they are used,
+// so a switch needs only a re-render, not a restart.
+
+import { StyleSheet } from 'react-native';
 
 const LIGHT = Object.freeze({
   // Neutral ramp, faintly warm.
@@ -87,18 +91,52 @@ const DARK = Object.freeze({
   disabledText: '#6E6D68',
 });
 
-export const isDark = process.env.EXPO_PUBLIC_THEME === 'dark';
+const PALETTES = Object.freeze({ light: LIGHT, dark: DARK });
 
-export const colors = isDark ? DARK : LIGHT;
+export const DEFAULT_THEME = process.env.EXPO_PUBLIC_THEME === 'dark' ? 'dark' : 'light';
+let active = DEFAULT_THEME;
+
+/** @returns {'light' | 'dark'} */
+export const getTheme = () => active;
+export const isDarkTheme = () => active === 'dark';
+
+/** Makes `name` the active scheme. Returns false for an unknown name. */
+export function setActiveTheme(name) {
+  if (!PALETTES[name]) return false;
+  active = name;
+  return true;
+}
+
+/**
+ * A theme-dependent object or array whose entries are read live. `build` runs once per scheme
+ * and must return the same keys for both.
+ */
+export function themed(build) {
+  const built = {};
+  const current = () => built[active] ?? (built[active] = build());
+  const view = {};
+  for (const key of Object.keys(current())) {
+    Object.defineProperty(view, key, { enumerable: true, get: () => current()[key] });
+  }
+  return Object.freeze(view);
+}
+
+/** StyleSheet.create for styles that use colors: one sheet per scheme, picked when read. */
+export const createStyles = (build) => themed(() => StyleSheet.create(build()));
+
+export const colors = themed(() => PALETTES[active]);
+
+const HEAT = Object.freeze({
+  light: Object.freeze(['#E7E7E2', '#BCE0C8', '#6CBB8C', LIGHT.green]),
+  dark: Object.freeze(['#2A2A27', '#1F4630', '#2C7448', DARK.green]),
+});
 
 /** Activity heatmap, from "nothing" to "day counted". */
-export const heatColors = Object.freeze(
-  isDark ? ['#2A2A27', '#1F4630', '#2C7448', colors.green] : ['#E7E7E2', '#BCE0C8', '#6CBB8C', colors.green]
-);
+export const heatColors = () => HEAT[active];
 
 /** One marker color per habit area: a dot or a history cell, never a card background. */
-export const categoryColors = Object.freeze(
-  isDark
+export const categoryColors = themed(() =>
+  active === 'dark'
     ? { health: '#E07A5C', sport: '#D9A43A', focus: '#6A98DE', sleep: '#9A86E0' }
     : { health: '#D0603F', sport: '#C08612', focus: '#3E72C2', sleep: '#7660C6' }
 );

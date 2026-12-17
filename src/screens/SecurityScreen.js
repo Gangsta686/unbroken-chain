@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { AppText } from '../components/AppText';
 import { Segmented } from '../components/Controls';
 import { Card, ListGroup, ListRow, Screen, SectionTitle } from '../components/Layout';
@@ -11,13 +11,13 @@ import { useToast } from '../state/ToastContext';
 import { useInvoices } from '../hooks/useInvoices';
 import { useLock } from '../state/LockContext';
 import { GRACE_OPTIONS } from '../../lib/appLock';
-import { colors, space } from '../theme';
+import { colors, createStyles, space } from '../theme';
 
-const styles = StyleSheet.create({
+const styles = createStyles(() => ({
   section: { gap: space.sm },
   grace: { gap: space.sm, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.line },
   moneyCard: { padding: space.lg, gap: space.xs },
-});
+}));
 
 export function SecurityScreen({ onBack }) {
   const { t, user, resetPassword, signOut } = useSession();
