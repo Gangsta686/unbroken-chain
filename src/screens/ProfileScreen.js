@@ -11,7 +11,7 @@ import { useData } from '../state/DataContext';
 import { useBet } from '../state/BetContext';
 import { useToast } from '../state/ToastContext';
 import { useTheme } from '../state/ThemeContext';
-import { diffNewAchievements, ACHIEVEMENTS } from '../../lib/achievements';
+import { achievementProgress, MEDALS_TOTAL } from '../../lib/achievements';
 import { prizeMultiplier } from '../../lib/xp';
 import { colors, createStyles, PRESS_SCALE, radius, space } from '../theme';
 import { rub } from '../format';
@@ -27,9 +27,9 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
   const { profile, habits, completions, todayKey, completeKeys, chain, bestChain, levelInfo } = data;
 
   const wins = bet.myBets.filter((b) => b.status === 'success').length;
-  const unlocked = useMemo(
+  const badges = useMemo(
     () =>
-      diffNewAchievements([], {
+      achievementProgress({
         habitsCount: habits.length,
         totalDone: completions.length,
         streak: bestChain,
@@ -85,9 +85,9 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
         <SectionTitle
           size="md"
           title={t('profile.badges')}
-          right={t('profile.badgesCount', { have: unlocked.length, total: ACHIEVEMENTS.length })}
+          right={t('profile.badgesCount', { have: badges.reduce((sum, b) => sum + b.earned, 0), total: MEDALS_TOTAL })}
         />
-        <BadgeGrid t={t} unlocked={unlocked} />
+        <BadgeGrid t={t} badges={badges} />
       </View>
 
       <Pressable
