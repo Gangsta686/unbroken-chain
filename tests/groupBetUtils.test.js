@@ -487,3 +487,76 @@ test('formatDayLength: "24 часа" for a regular day, "5 минут" for a tes
   assert.equal(g.formatDayLength(en, 5 * M), '5 minutes');
   assert.equal(ru('groupBet.missWarning', { day: g.formatDayLength(ru, 5 * M) }).startsWith('День пари длится 5 минут'), true);
 });
+
+// ---- the join sheet: the group behind a code (peek_group_bet) ----
+
+const peekRow = (over = {}) => ({
+  group_id: 'p1',
+  invite_code: 'T3ST42',
+  creator_name: ' Артём ',
+  status: 'recruiting',
+  participants: 2,
+  max_participants: 10,
+  closes_at: new Date(START + 90 * 1000).toISOString(),
+  entry_fee: 10,
+  is_test: true,
+  day_seconds: 300,
+  is_member: false,
+  server_now: new Date(START).toISOString(),
+  ...over,
+});
+
+test('mapPeekRow reads the group behind a code, with the usual defaults', () => {
+  const p = g.mapPeekRow(peekRow());
+  assert.equal(p.id, 'p1');
+  assert.equal(p.creatorName, 'Артём');
+  assert.equal(p.status, 'recruiting');
+  assert.equal(p.participants, 2);
+  assert.equal(p.closesAt, START + 90 * 1000);
+  assert.equal(p.serverNow, START);
+  assert.equal(p.entryFee, 10);
+  assert.equal(p.isTest, true);
+  assert.equal(p.dayMs, 5 * M);
+  assert.equal(p.isMember, false);
+  const old = g.mapPeekRow({ group_id: 'p2', invite_code: 'K7M2QX', status: 'running', creator_name: '' });
+  assert.deepEqual([old.entryFee, old.isTest, old.dayMs, old.maxParticipants, old.creatorName], [500, false, 24 * H, 10, '—']);
+  assert.equal(g.mapPeekRow({ status: 'weird' }).status, 'recruiting');
+  assert.equal(g.mapPeekRow(null), null);
+});
+
+test('joinSheetState: a test group can be joined next to a regular one, for its own fee', () => {
+  const now = START;
+  const ready = (over) => ({ state: 'ready', group: g.mapPeekRow(peekRow(over)) });
+  assert.deepEqual(g.joinSheetState({ peek: ready(), balance: 1250, inRegular: true, now }), { kind: 'pay', fee: 10, isTest: true });
+  // A regular group while I play in one: no.
+  const regular = ready({ is_test: false, entry_fee: 500, day_seconds: 86400 });
+  assert.deepEqual(g.joinSheetState({ peek: regular, balance: 1250, inRegular: true, now }), { kind: 'busy', fee: 500, isTest: false });
+  assert.equal(g.joinSheetState({ peek: regular, balance: 1250, inRegular: false, now }).kind, 'pay');
+  // The balance is checked against the group's fee.
+  assert.equal(g.joinSheetState({ peek: ready(), balance: 40, now }).kind, 'pay');
+  assert.equal(g.joinSheetState({ peek: ready(), balance: 9, now }).kind, 'topup');
+  assert.equal(g.joinSheetState({ peek: regular, balance: 400, now }).kind, 'topup');
+});
+
+test('joinSheetState: closed, full, already in it, unknown code, still looking', () => {
+  const now = START;
+  const ready = (over) => ({ state: 'ready', group: g.mapPeekRow(peekRow(over)) });
+  assert.equal(g.joinSheetState({ peek: ready({ status: 'running' }), balance: 1000, now }).kind, 'closed');
+  assert.equal(g.joinSheetState({ peek: ready({ status: 'cancelled' }), balance: 1000, now }).kind, 'closed');
+  // Recruiting by the server's clock when looked at, but its time is up on the phone now.
+  assert.equal(g.joinSheetState({ peek: ready(), balance: 1000, now: START + 91 * 1000 }).kind, 'closed');
+  assert.equal(g.joinSheetState({ peek: ready({ participants: 10 }), balance: 1000, now }).kind, 'full');
+  assert.equal(g.joinSheetState({ peek: ready({ is_member: true }), balance: 1000, now }).kind, 'member');
+  assert.equal(g.joinSheetState({ peek: ready({ is_member: true, status: 'running' }), balance: 1000, now }).kind, 'member');
+  assert.equal(g.joinSheetState({ peek: ready({ is_member: true, status: 'finished' }), balance: 1000, now }).kind, 'closed');
+  assert.deepEqual(g.joinSheetState({ peek: { state: 'notFound', group: null }, balance: 1000, now }), { kind: 'notFound', fee: 500, isTest: false });
+  assert.equal(g.joinSheetState({ peek: { state: 'loading', group: null }, balance: 1000, now }).kind, 'loading');
+});
+
+test('joinSheetState: when the group cannot be looked at, the sheet works as before (500 ₽)', () => {
+  const failed = { state: 'failed', group: null };
+  assert.deepEqual(g.joinSheetState({ peek: failed, balance: 1000, now: START }), { kind: 'pay', fee: 500, isTest: false });
+  assert.equal(g.joinSheetState({ peek: failed, balance: 300, now: START }).kind, 'topup');
+  assert.equal(g.joinSheetState({ peek: failed, balance: 1000, inRegular: true, now: START }).kind, 'busy');
+  assert.equal(g.joinSheetState({ peek: undefined, balance: 1000, now: START }).kind, 'pay');
+});

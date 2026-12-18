@@ -4,7 +4,9 @@
 // Test groups (admins only) do not count against the one-group rule. With a regular and a test
 // group at once, the test group is the main one (it is being checked) and the other is a card below
 // it with a button to switch. While I play in no regular group, the ways into one stay on the tab;
-// an admin in a regular group gets a card to open a test group next to it.
+// an admin in a regular group gets a card to open a test group next to it, and a code field to join
+// one. A test group may be joined from a link while I play in a regular group: the join sheet looks
+// the code up first and says why not only when the group behind it is a regular one.
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Share, View } from 'react-native';
@@ -144,14 +146,21 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach, invite, onInviteDone }) 
     else setSheetError(res.message);
   };
 
+  // The join sheet found a group I am already in: show it.
+  const openGroup = (groupId) => {
+    closeSheets();
+    if (actives.some((g) => g.id === groupId)) group.selectGroup(groupId);
+  };
+
   const joinByCode = (code) => {
     const listed = group.open.find((g) => normalizeInviteCode(g.inviteCode) === code) ?? null;
     openJoin({ code, group: listed });
   };
 
   // An invite link: once the first answer is in (am I in a group?), open the join sheet with the
-  // code; a group I am already in is shown as the main one; while I play in a regular group, say
-  // why not (links are to regular groups; a test group is joined with its code).
+  // code; a group I am already in is shown as the main one. Whether I may join (a regular group
+  // while I play in one: no; a test group: yes) is decided in the sheet, once it has looked the
+  // group up.
   const isAnswered = group.status === 'ready' || group.status === 'error';
   const joinByCodeRef = React.useRef(joinByCode);
   joinByCodeRef.current = joinByCode;
@@ -168,10 +177,6 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach, invite, onInviteDone }) 
     );
     if (member) {
       if (actives.some((g) => g.id === member.id)) group.selectGroup(member.id);
-      return;
-    }
-    if (regular) {
-      showToast('info', t('groupBet.errors.already_in_group_bet'));
       return;
     }
     joinByCodeRef.current(code);
@@ -217,12 +222,14 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach, invite, onInviteDone }) 
         target={joinTarget}
         onClose={closeSheets}
         balance={balance}
+        inRegular={Boolean(regular)}
         defaultName={defaultName}
         isBusy={group.busy}
         errorText={joinTarget ? sheetError : null}
         onEdit={() => setSheetError(null)}
         onJoin={join}
         onTopUp={topUp}
+        onOpenGroup={openGroup}
       />
     </>
   );
@@ -270,7 +277,12 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach, invite, onInviteDone }) 
           {waysIn}
         </>
       ) : null}
-      {regular && isAdmin && !testGroup ? <TestGroupCard t={t} onCreate={() => openCreate(TEST_JOIN_HOURS)} /> : null}
+      {regular && isAdmin && !testGroup ? (
+        <>
+          <TestGroupCard t={t} onCreate={() => openCreate(TEST_JOIN_HOURS)} />
+          <JoinByCodeCard t={t} onSubmit={joinByCode} label={t('groupBet.testCodeLabel')} />
+        </>
+      ) : null}
     </>
   ) : null;
 

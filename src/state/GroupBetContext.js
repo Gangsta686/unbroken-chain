@@ -492,8 +492,9 @@ export function GroupBetProvider({ children }) {
     [applyProfilePatch, showToast, showNew, load, failure, askNotifications]
   );
 
+  // `fee`: what the join sheet found for this code (for the "not enough money" text).
   const join = useCallback(
-    async ({ code, name }) => {
+    async ({ code, name, fee = ENTRY_FEE }) => {
       setBusy(true);
       try {
         const res = await api.joinGroupBet(supabase, { code: normalizeInviteCode(code), name: String(name ?? '').trim() });
@@ -505,7 +506,7 @@ export function GroupBetProvider({ children }) {
         askNotifications();
         return { ok: true };
       } catch (error) {
-        const res = failure(error);
+        const res = failure(error, fee);
         // The list may be out of date (closed or full group): read it again.
         if (res.code === 'recruitment_closed' || res.code === 'group_full' || res.code === 'already_in_group_bet') load('all');
         return res;

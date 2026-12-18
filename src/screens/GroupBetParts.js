@@ -13,6 +13,7 @@ import { DayCells } from '../components/Progress';
 import { Sheet } from '../components/Sheet';
 import { Stat, TearLine } from './BetParts';
 import { useNow } from '../hooks/useNow';
+import { useGroupPeek } from '../hooks/useGroupPeek';
 import { ENTRY_FEE } from '../../lib/challengeUtils';
 import { toDateKey } from '../../lib/streak';
 import {
@@ -31,6 +32,7 @@ import {
   groupPhase,
   groupPool,
   groupToday,
+  joinSheetState,
   joinableGroups,
   memberCells,
   missedDayIndex,
@@ -493,14 +495,15 @@ export function IntroCard({ t, onCreate }) {
   );
 }
 
-export function JoinByCodeCard({ t, onSubmit }) {
+/** `label`: the field's label (joining a test group next to a regular one has its own). */
+export function JoinByCodeCard({ t, onSubmit, label }) {
   const [code, setCode] = useState('');
   const clean = normalizeInviteCode(code);
   const isValid = clean.length >= CODE_MIN;
   return (
     <Card>
       <TextField
-        label={t('groupBet.codeLabel')}
+        label={label ?? t('groupBet.codeLabel')}
         value={code}
         onChangeText={setCode}
         placeholder={t('groupBet.codePlaceholder')}
@@ -735,25 +738,58 @@ export function CreateGroupSheet({
   );
 }
 
+/** Why the sheet offers no fee button (a group I cannot join, or am already in). */
+const BLOCKED_TEXT = {
+  notFound: 'groupBet.errors.group_not_found',
+  closed: 'groupBet.errors.recruitment_closed',
+  full: 'groupBet.errors.group_full',
+  busy: 'groupBet.errors.already_in_group_bet',
+  member: 'groupBet.errors.already_joined',
+};
+
 /**
- * Joining a group from the open list or by code. `target` is {code, group?}; the group (from the
- * list) adds who created it and how many joined.
+ * Joining a group from the open list, by code or from a link. `target` is {code, group?} (a group
+ * from the open list shows its creator at once). The group behind the code is looked at first
+ * (useGroupPeek): its own fee, a test group's note, or why it cannot be joined (closed, full, I am
+ * in it, I play in a regular group). If it cannot be looked at, the sheet works as before (500 ₽).
+ * `inRegular`: I play in a regular group; `onOpenGroup(id)` shows a group I am already in.
  */
-export function JoinGroupSheet({ t, target, onClose, balance, defaultName, isBusy, errorText, onEdit, onJoin, onTopUp }) {
+export function JoinGroupSheet({
+  t,
+  target,
+  onClose,
+  balance,
+  inRegular = false,
+  defaultName,
+  isBusy,
+  errorText,
+  onEdit,
+  onJoin,
+  onTopUp,
+  onOpenGroup,
+}) {
   const [name, setName] = useState(defaultName ?? '');
   const isOpen = Boolean(target);
   useEffect(() => {
     if (isOpen) setName(defaultName ?? '');
   }, [isOpen, defaultName]);
-  const group = target?.group ?? null;
+  const peek = useGroupPeek(target?.code ?? null);
+  const now = useNow(5 * 1000, isOpen);
+  const sheet = joinSheetState({ peek, balance, inRegular, now });
+  const group = (peek.state === 'ready' ? peek.group : null) ?? target?.group ?? null;
+  const canJoin = sheet.kind === 'pay' || sheet.kind === 'topup';
+  const showTime = Boolean(group?.closesAt) && (canJoin || sheet.kind === 'loading' || sheet.kind === 'busy');
   return (
     <Sheet isOpen={isOpen} onClose={onClose} title={t('groupBet.joinTitle')} closeLabel={t('common.close')}>
       {target ? (
         <View style={styles.gap4}>
-          <AppText variant="bodyStrong">
-            {group ? t('groupBet.joinCreator', { name: group.creatorName }) : t('groupBet.joinByCode', { code: target.code })}
-          </AppText>
-          {group?.closesAt ? (
+          <View style={styles.headLeft}>
+            <AppText variant="bodyStrong" style={styles.flexShrink}>
+              {group ? t('groupBet.joinCreator', { name: group.creatorName }) : t('groupBet.joinByCode', { code: target.code })}
+            </AppText>
+            {sheet.isTest ? <TestMark t={t} /> : null}
+          </View>
+          {showTime ? (
             <TimeLeft
               t={t}
               until={group.closesAt}
@@ -766,27 +802,66 @@ export function JoinGroupSheet({ t, target, onClose, balance, defaultName, isBus
           ) : null}
         </View>
       ) : null}
-      <TextField
-        label={t('groupBet.nameLabel')}
-        value={name}
-        onChangeText={(text) => {
-          setName(text);
-          onEdit?.();
-        }}
-        placeholder={defaultName || undefined}
-        maxLength={NAME_MAX}
-        autoCapitalize="words"
-      />
-      <RuleLines lines={t.list('groupBet.sheetRules')} />
-      <PayFooter
-        t={t}
-        balance={balance}
-        label={t('groupBet.joinConfirm', { fee: rub(ENTRY_FEE) })}
-        onConfirm={() => onJoin({ code: target?.code ?? '', name: name.trim() })}
-        onTopUp={onTopUp}
-        isBusy={isBusy}
-        errorText={errorText}
-      />
+      {sheet.kind === 'loading' ? (
+        <View style={styles.peekLoading} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.text2} />
+          <AppText variant="meta" color={colors.text2}>
+            {t('groupBet.peekLoading')}
+          </AppText>
+        </View>
+      ) : null}
+      {BLOCKED_TEXT[sheet.kind] ? (
+        <View style={styles.gap8}>
+          <View style={styles.blocked} accessibilityLiveRegion="polite">
+            <Ionicons name="information-circle-outline" size={18} color={colors.text2} style={styles.noteIcon} />
+            <AppText variant="body" color={colors.text2} style={styles.flex}>
+              {t(BLOCKED_TEXT[sheet.kind])}
+            </AppText>
+          </View>
+          {sheet.kind === 'member' && group?.id ? (
+            <Button label={t('groupBet.otherOpen')} onPress={() => onOpenGroup?.(group.id)} />
+          ) : null}
+        </View>
+      ) : null}
+      {canJoin ? (
+        <>
+          <TextField
+            label={t('groupBet.nameLabel')}
+            value={name}
+            onChangeText={(text) => {
+              setName(text);
+              onEdit?.();
+            }}
+            placeholder={defaultName || undefined}
+            maxLength={NAME_MAX}
+            autoCapitalize="words"
+          />
+          {sheet.isTest ? (
+            <View style={styles.testNote}>
+              <Ionicons name="flask-outline" size={18} color={colors.text2} style={styles.noteIcon} />
+              <AppText variant="body" color={colors.text2} style={styles.flex}>
+                {t('groupBet.joinTestNote', {
+                  recruit: formatDayLength(t, TEST_GROUP.recruitMs),
+                  day: formatDayLength(t, groupDayMs(group)),
+                  fee: rub(sheet.fee),
+                })}
+              </AppText>
+            </View>
+          ) : (
+            <RuleLines lines={t.list('groupBet.sheetRules')} />
+          )}
+          <PayFooter
+            t={t}
+            balance={balance}
+            fee={sheet.fee}
+            label={t('groupBet.joinConfirm', { fee: rub(sheet.fee) })}
+            onConfirm={() => onJoin({ code: target?.code ?? '', name: name.trim(), fee: sheet.fee })}
+            onTopUp={onTopUp}
+            isBusy={isBusy}
+            errorText={errorText}
+          />
+        </>
+      ) : null}
     </Sheet>
   );
 }
@@ -862,6 +937,8 @@ const styles = createStyles(() => ({
   testMarkTicket: { borderColor: colors.ticketLine },
   testNote: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.raised },
   otherRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  peekLoading: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 },
+  blocked: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.raised },
   sheetError: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.redSoft },
   ticket: { borderRadius: radius.lg, backgroundColor: colors.amber, overflow: 'hidden' },
   ticketTop: { paddingTop: space.xl, paddingHorizontal: space.xl, paddingBottom: space.lg, gap: space.lg },

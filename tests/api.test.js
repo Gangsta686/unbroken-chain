@@ -195,3 +195,14 @@ test('createGroupBet with 0 hours asks for a test group', async () => {
   assert.deepEqual(client.calls[0], { rpc: 'create_group_bet', params: { p_join_hours: 0, p_display_name: '' } });
   assert.equal(res.newBalance, 990);
 });
+
+test('fetchGroupByCode looks at the group behind a code (peek_group_bet)', async () => {
+  const client = fakeClient([
+    { data: [{ group_id: 't1', invite_code: 'T3ST42', creator_name: 'Артём', status: 'recruiting', participants: 1, max_participants: 10, closes_at: '2026-12-18T10:02:00Z', entry_fee: 10, is_test: true, day_seconds: 300, is_member: false, server_now: '2026-12-18T10:00:30Z' }], error: null },
+    { data: null, error: { message: 'P0001: group_not_found' } },
+  ]);
+  const group = await api.fetchGroupByCode(client, 'T3ST42');
+  assert.deepEqual(client.calls[0], { rpc: 'peek_group_bet', params: { p_code: 'T3ST42' } });
+  assert.deepEqual([group.id, group.entryFee, group.isTest, group.dayMs, group.isMember], ['t1', 10, true, 300000, false]);
+  await assert.rejects(api.fetchGroupByCode(client, 'ZZZZZZ'), (e) => e.code === 'group_not_found');
+});
