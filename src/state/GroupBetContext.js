@@ -33,6 +33,8 @@ import {
   shiftGroupTimes,
   sortMembers,
 } from '../../lib/groupBetUtils';
+import { groupNotificationContent, groupNotificationData, planGroupNotifications } from '../../lib/groupBetNotifications';
+import { applyGroupNotifications, askGroupNotificationPermission, cancelGroupNotifications } from '../../lib/notifications';
 import { haptic } from '../../lib/haptics';
 import { rub } from '../format';
 import { useSession } from './SessionContext';
@@ -52,6 +54,10 @@ const MAX_TIMER_MS = 6 * 60 * 60 * 1000;
 const TOAST_GAP_MS = 3600;
 // After coming back, wait for the lock to cover the screen (if it will) before showing them.
 const RESUME_SETTLE_MS = 600;
+// Notifications are planned again a moment after the groups change (a load, a set), not on every change.
+const NOTIFY_DEBOUNCE_MS = 800;
+// The permission question comes after the sheet has closed.
+const PERMISSION_DELAY_MS = 500;
 
 /** Group texts first (they differ from the weekly bet's), then the app's usual messages. */
 export function groupMessageFor(t, error) {
@@ -99,6 +105,7 @@ export function GroupBetProvider({ children }) {
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
   const [loadError, setLoadError] = useState(null);
+  const [permissionTick, setPermissionTick] = useState(0);
   const loadingRef = useRef(null);
   const againRef = useRef(null); // null | 'mine' | 'all': another read asked for while one runs
   const knownRef = useRef(null); // my groups as of the last notices (null before the first read)
@@ -361,6 +368,38 @@ export function GroupBetProvider({ children }) {
     return () => clearTimeout(id);
   }, [mine, left, clock, load]);
 
+  // ---- Local notifications: recruitment closing, 3 hours left in a day, the end of the bet ----
+
+  // Asked when a group is created or joined, if not decided yet; a "no" does not stop anything.
+  const askNotifications = useCallback(() => {
+    setTimeout(() => {
+      askGroupNotificationPermission(tRef.current('groupBet.notify.channel'))
+        .then((granted) => granted && setPermissionTick((n) => n + 1))
+        .catch(() => {});
+    }, PERMISSION_DELAY_MS);
+  }, []);
+
+  // Planned again after every read and every set. Only once the groups have been read: an empty
+  // or failed read must not cancel what is scheduled.
+  useEffect(() => {
+    if (!userId || status !== 'ready') return undefined;
+    const id = setTimeout(() => {
+      const tr = tRef.current;
+      const items = planGroupNotifications(groups, Date.now()).map((item) => ({
+        ...item,
+        ...groupNotificationContent(tr, item),
+        data: groupNotificationData(item),
+      }));
+      applyGroupNotifications(items, tr('groupBet.notify.channel')).catch(() => {});
+    }, NOTIFY_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [userId, status, groups, permissionTick, t]);
+
+  // Signing out unmounts the signed-in app: this account's group notifications stop.
+  useEffect(() => () => {
+    cancelGroupNotifications().catch(() => {});
+  }, []);
+
   // ---- Create and join: errors go back to the sheet (a toast would be hidden under it) ----
 
   const failure = useCallback(
@@ -382,6 +421,7 @@ export function GroupBetProvider({ children }) {
         haptic.success();
         showToast('success', tRef.current('groupBet.created', { code: res.inviteCode ?? '' }));
         await load('all');
+        askNotifications();
         return { ok: true };
       } catch (error) {
         return failure(error);
@@ -389,7 +429,7 @@ export function GroupBetProvider({ children }) {
         setBusy(false);
       }
     },
-    [applyProfilePatch, showToast, load, failure]
+    [applyProfilePatch, showToast, load, failure, askNotifications]
   );
 
   const join = useCallback(
@@ -401,6 +441,7 @@ export function GroupBetProvider({ children }) {
         haptic.success();
         showToast('success', tRef.current('groupBet.joined'));
         await load('all');
+        askNotifications();
         return { ok: true };
       } catch (error) {
         const res = failure(error);
@@ -411,7 +452,7 @@ export function GroupBetProvider({ children }) {
         setBusy(false);
       }
     },
-    [applyProfilePatch, showToast, load, failure]
+    [applyProfilePatch, showToast, load, failure, askNotifications]
   );
 
   // ---- Today's sets ----

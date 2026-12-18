@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- One self-contained page: no external scripts, styles or fonts. The inline script and style
+     are allowed by their SHA-256 hashes in the Content-Security-Policy below. After editing either,
+     recompute its hash: base64 of the SHA-256 of the exact text between the opening and the closing
+     tag (from the line break after the opening tag), e.g. with openssl dgst -sha256 -binary | base64. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cJ/kTMxJFZbs+S1+xwINcik3AwywK7nShSnvj1ln/Gw='; style-src 'sha256-2/hDpEq/BgJfAYo8o0EDTGUNVGZFO+HTiH3NgtXHaaw='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:,">
+<title>Приглашение в группу · Unbroken Chain</title>
+<style>
+:root {
+  --bg: #F7F7F5; --surface: #FFFFFF; --raised: #EFEFEB; --pressed: #E6E6E1; --line: rgba(27,27,25,0.09);
+  --text: #1B1B19; --text2: #5C5C57; --ink: #1B1B19; --on-ink: #FFFFFF; --ink-pressed: #3A3A37;
+  --amber: #FCE8BF; --amber-text: #5E4B24; --ticket-line: rgba(94,75,36,0.35);
+  --red-soft: #FAE6E4; --red-text: #A32F2F; --green-text: #22603B;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141413; --surface: #1C1C1A; --raised: #262624; --pressed: #30302D; --line: rgba(237,236,232,0.08);
+    --text: #EDECE8; --text2: #A3A29C; --ink: #EDECE8; --on-ink: #141413; --ink-pressed: #D6D5D0;
+    --amber: #2E2618; --amber-text: #CDB68A; --ticket-line: rgba(231,185,90,0.32);
+    --red-soft: #3A1F1D; --red-text: #F2A19A; --green-text: #7FD1A0;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+  font: 400 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  display: flex; justify-content: center;
+  padding: max(32px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom));
+}
+main { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 24px; }
+.brand { margin: 0; font-size: 14px; font-weight: 500; color: var(--text2); }
+h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+p { margin: 0; }
+.lead { color: var(--text2); }
+.intro { display: flex; flex-direction: column; gap: 8px; }
+.ticket { background: var(--amber); color: var(--amber-text); border-radius: 16px; overflow: hidden; }
+.ticket-top { padding: 20px 24px 16px; display: flex; flex-direction: column; gap: 4px; }
+.ticket-line { border-top: 1.5px dashed var(--ticket-line); margin: 0 16px; }
+.ticket-bottom { padding: 16px 24px 20px; font-size: 14px; }
+.label { font-size: 14px; }
+.code {
+  margin: 0; color: var(--text); font-size: 40px; line-height: 1.2; font-weight: 600;
+  letter-spacing: 0.12em; font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all;
+}
+.actions { display: flex; flex-direction: column; gap: 12px; }
+.button {
+  display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 20px;
+  border-radius: 14px; border: 0; font: inherit; font-weight: 500; text-decoration: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.primary { background: var(--ink); color: var(--on-ink); }
+.primary:active { background: var(--ink-pressed); }
+.secondary { background: var(--raised); color: var(--text); }
+.secondary:active { background: var(--pressed); }
+.button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.status { min-height: 21px; margin: 0; font-size: 14px; color: var(--green-text); text-align: center; }
+.status.is-error { color: var(--red-text); }
+.steps { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; color: var(--text2); font-size: 14px; }
+.steps strong { color: var(--text); font-weight: 500; }
+.error { background: var(--red-soft); color: var(--red-text); border-radius: 12px; padding: 12px 16px; font-size: 14px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Unbroken Chain</p>
+
+  <section id="invite" class="intro" hidden>
+    <h1 data-t="title">Приглашение в групповое пари</h1>
+    <p class="lead" data-t="lead">7 дней по 3 подхода в день, взнос 500 ₽. Кто дойдёт до конца, вернёт взнос и поровну разделит взносы выбывших.</p>
+  </section>
+
+  <section id="ticket" class="ticket" hidden>
+    <div class="ticket-top">
+      <span class="label" data-t="codeLabel">Код группы</span>
+      <p id="code" class="code"></p>
+    </div>
+    <div class="ticket-line"></div>
+    <p class="ticket-bottom" data-t="ticketNote">Вступить можно, пока идёт набор в группу.</p>
+  </section>
+
+  <section id="actions" class="actions" hidden>
+    <a id="open" class="button primary" href="#" data-t="open">Открыть в приложении</a>
+    <button id="copy" class="button secondary" type="button" data-t="copy">Скопировать код</button>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="help" class="steps" hidden>
+    <p data-t="help">Если приложение не открылось: откройте Unbroken Chain → «Пари» → «Группы» → «Вступить по коду» и введите код.</p>
+  </section>
+
+  <section id="invalid" class="intro" hidden>
+    <h1 data-t="invalidTitle">Неверная ссылка</h1>
+    <p class="lead" data-t="invalidText">В ссылке нет кода группы или в нём ошибка. Попросите код из 6 символов и введите его в приложении: «Пари» → «Группы» → «Вступить по коду».</p>
+  </section>
+
+  <noscript>
+    <p class="steps">Откройте Unbroken Chain → «Пари» → «Группы» → «Вступить по коду» и введите код из ссылки (6 символов после «c=»).</p>
+  </noscript>
+</main>
+<script>
+(function () {
+  'use strict';
+  // Invite codes: 6 characters without the look-alikes I, L, O, 0 and 1.
+  var CODE_RE = /^[A-HJKMNP-Z2-9]{6}$/;
+  var PACKAGE = 'com.habitforge.app';
+  var TEXTS = {
+    en: {
+      title: 'Invitation to a group bet',
+      lead: '7 days, 3 sets a day, 500 ₽ entry fee. Those who finish get their fee back and split the fees of those who dropped out.',
+      codeLabel: 'Group code',
+      ticketNote: 'You can join while the group is recruiting.',
+      open: 'Open in the app',
+      copy: 'Copy the code',
+      copied: 'Code copied',
+      copyFailed: 'Could not copy. Select the code and copy it by hand.',
+      help: 'If the app did not open: open Unbroken Chain → Bet → Groups → “Join with a code” and enter the code.',
+      invalidTitle: 'Invalid link',
+      invalidText: 'The link has no group code, or the code has a mistake. Ask for the 6-character code and enter it in the app: Bet → Groups → “Join with a code”.',
+      pageTitle: 'Group invitation · Unbroken Chain'
+    },
+    ru: {
+      copied: 'Код скопирован',
+      copyFailed: 'Не получилось скопировать. Выделите код и скопируйте вручную.',
+      pageTitle: 'Приглашение в группу · Unbroken Chain'
+    }
+  };
+  var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'ru'];
+  var lang = /^en\b/i.test(String(langs[0])) ? 'en' : 'ru';
+  var text = function (key) {
+    return (TEXTS[lang] && TEXTS[lang][key]) || (TEXTS.ru[key]) || '';
+  };
+  var byId = function (id) { return document.getElementById(id); };
+
+  if (lang === 'en') {
+    document.documentElement.lang = 'en';
+    var nodes = document.querySelectorAll('[data-t]');
+    for (var i = 0; i < nodes.length; i += 1) {
+      var value = TEXTS.en[nodes[i].getAttribute('data-t')];
+      if (value) nodes[i].textContent = value;
+    }
+  }
+  document.title = text('pageTitle');
+
+  var raw = '';
+  try {
+    raw = new URLSearchParams(window.location.search).get('c') || '';
+  } catch (e) {
+    raw = '';
+  }
+  var code = raw.replace(/[\s-]+/g, '').toUpperCase();
+
+  if (!CODE_RE.test(code)) {
+    byId('invalid').hidden = false;
+    return;
+  }
+
+  // From here on the code is exactly 6 safe characters; it is still put on the page only as text.
+  byId('code').textContent = code;
+  byId('code').setAttribute('aria-label', code.split('').join(' '));
+  ['invite', 'ticket', 'actions', 'help'].forEach(function (id) { byId(id).hidden = false; });
+
+  var isAndroid = /Android/i.test(navigator.userAgent);
+  var appUrl = 'bellum://group/' + code;
+  var pageUrl = window.location.origin + window.location.pathname + '?c=' + code;
+  // Android: an intent link; without the app the browser comes back to this page instead of the store.
+  var openUrl = isAndroid
+    ? 'intent://group/' + code + '#Intent;scheme=bellum;package=' + PACKAGE +
+      ';S.browser_fallback_url=' + encodeURIComponent(pageUrl) + ';end'
+    : appUrl;
+  byId('open').setAttribute('href', openUrl);
+
+  var status = byId('status');
+  var showStatus = function (message, isError) {
+    status.textContent = message;
+    status.classList.toggle('is-error', Boolean(isError));
+  };
+  var copyBySelection = function () {
+    var range = document.createRange();
+    range.selectNodeContents(byId('code'));
+    var selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    return ok;
+  };
+  byId('copy').addEventListener('click', function () {
+    var done = function () { showStatus(text('copied'), false); };
+    var fallback = function () {
+      if (copyBySelection()) done();
+      else showStatus(text('copyFailed'), true);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, fallback);
+    else fallback();
+  });
+
+  // One automatic try per code on Android (the button stays: in-app browsers of messengers block it).
+  try {
+    var key = 'unbroken-chain:opened:' + code;
+    if (isAndroid && !window.sessionStorage.getItem(key)) {
+      window.sessionStorage.setItem(key, '1');
+      window.setTimeout(function () { window.location.href = openUrl; }, 300);
+    }
+  } catch (e) {
+    // storage is off: no automatic try, the button works
+  }
+})();
+</script>
+</body>
+</html>

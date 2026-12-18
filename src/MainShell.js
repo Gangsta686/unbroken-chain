@@ -14,12 +14,15 @@ import { SecurityScreen } from './screens/SecurityScreen';
 import { CoachGate } from './screens/CoachGate';
 import { useSession } from './state/SessionContext';
 import { useData } from './state/DataContext';
+import { useLock } from './state/LockContext';
+import { useGroupOpenRequests } from './hooks/useGroupOpenRequests';
 import { colors, createStyles } from './theme';
 
 export function MainShell() {
   const { t } = useSession();
   const [tab, setTab] = useState('today');
   const [betTab, setBetTab] = useState('weekly'); // kept here: the camera and top-up replace the Bet screen
+  const [invite, setInvite] = useState(null); // {code, isInvalid, seq}: an invite link for the Groups tab
   const [overlay, setOverlay] = useState(null); // 'topup' | 'security' | 'coach' | null
   const [coachSet, setCoachSet] = useState(null); // {exerciseKey, target, unit, setNumber, source} for 'coach'
   const [isEditorOpen, setEditorOpen] = useState(false);
@@ -36,6 +39,22 @@ export function MainShell() {
     setCoachSet(params);
     setOverlay('coach');
   }, []);
+
+  // An invite link or a tap on a group notification opens Bet → Groups (with the join sheet for a
+  // link). Never over the lock screen or the privacy cover: it waits until the app is unlocked,
+  // and a camera check in progress is not interrupted.
+  const lock = useLock();
+  const isHidden = Boolean(lock.settings.enabled && (lock.isLocked || lock.isCovered));
+  const [openRequest, markOpenHandled] = useGroupOpenRequests();
+  useEffect(() => {
+    if (!openRequest || isHidden || overlay === 'coach') return;
+    markOpenHandled();
+    if (overlay) closeOverlay();
+    setTab('bet');
+    setBetTab('groups');
+    if (openRequest.code || openRequest.isInvalid) setInvite(openRequest);
+  }, [openRequest, isHidden, overlay, closeOverlay, markOpenHandled]);
+  const inviteDone = useCallback(() => setInvite(null), []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -68,7 +87,16 @@ export function MainShell() {
       />
     ),
     habits: <HabitsScreen isEditorOpen={isEditorOpen} onOpenEditor={() => setEditorOpen(true)} onCloseEditor={() => setEditorOpen(false)} />,
-    bet: <BetScreen onOpenTopUp={openTopUp} onOpenCoach={openCoach} tab={betTab} onChangeTab={setBetTab} />,
+    bet: (
+      <BetScreen
+        onOpenTopUp={openTopUp}
+        onOpenCoach={openCoach}
+        tab={betTab}
+        onChangeTab={setBetTab}
+        invite={invite}
+        onInviteDone={inviteDone}
+      />
+    ),
     rating: <RatingScreen isActive={tab === 'rating'} />,
     profile: <ProfileScreen onOpenTopUp={openTopUp} onOpenSecurity={openSecurity} />,
   };

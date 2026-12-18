@@ -25,7 +25,9 @@ import {
 import { useSession } from '../state/SessionContext';
 import { useData } from '../state/DataContext';
 import { useGroupBet } from '../state/GroupBetContext';
+import { useToast } from '../state/ToastContext';
 import { exerciseForGroupDay, formatDuration, normalizeInviteCode } from '../../lib/groupBetUtils';
+import { inviteUrl } from '../../lib/groupBetLinks';
 import { colors, createStyles, space } from '../theme';
 
 const OPEN_LIST_REFRESH_MS = 60 * 1000;
@@ -34,9 +36,16 @@ const RECRUITING_REFRESH_MS = 30 * 1000;
 
 const isAppActive = () => AppState.currentState === 'active';
 
-export function GroupBetTab({ onOpenTopUp, onOpenCoach }) {
+/**
+ * @param {{onOpenTopUp: Function, onOpenCoach: Function,
+ *   invite?: {code: string|null, isInvalid: boolean, seq: number}|null, onInviteDone?: Function}} props
+ *   `invite`: an invite link was opened; the tab shows the join sheet with its code (or my group if
+ *   I am already in it) and calls onInviteDone.
+ */
+export function GroupBetTab({ onOpenTopUp, onOpenCoach, invite, onInviteDone }) {
   const { t } = useSession();
   const { profile } = useData();
+  const { showToast } = useToast();
   const group = useGroupBet();
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [joinTarget, setJoinTarget] = useState(null); // {code, group?}
@@ -110,11 +119,37 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach }) {
     openJoin({ code, group: listed });
   };
 
+  // An invite link: once the first answer is in (am I in a group?), open the join sheet with the
+  // code; a group I am already in is simply shown; while I play in another group, say why not.
+  const isAnswered = group.status === 'ready' || group.status === 'error';
+  const joinByCodeRef = React.useRef(joinByCode);
+  joinByCodeRef.current = joinByCode;
+  useEffect(() => {
+    if (!invite || !isAnswered) return;
+    onInviteDone?.();
+    if (invite.isInvalid || !invite.code) {
+      if (invite.isInvalid) showToast('error', t('groupBet.linkInvalid'));
+      return;
+    }
+    const code = invite.code;
+    const isMember = group.groups.some(
+      (g) => normalizeInviteCode(g.inviteCode) === code && (g.status === 'recruiting' || g.status === 'running')
+    );
+    if (isMember) return;
+    if (mine) {
+      showToast('info', t('groupBet.errors.already_in_group_bet'));
+      return;
+    }
+    joinByCodeRef.current(code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per invite, when the data is in
+  }, [invite, isAnswered]);
+
   const share = async () => {
     if (!mine) return;
     const time = formatDuration(t, mine.closesAt - Date.now());
+    const message = t('groupBet.shareMessage', { url: inviteUrl(mine.inviteCode), code: mine.inviteCode, time });
     try {
-      await Share.share({ message: t('groupBet.shareMessage', { code: mine.inviteCode, time }) });
+      await Share.share({ message });
     } catch {
       // the share sheet was closed or is not available
     }

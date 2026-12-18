@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Self-contained: no scripts, no external styles or fonts. The style is allowed by its hash;
+     after editing it, recompute the hash (see join/index.html) and update the policy below. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-8HhMq3LX4gcp0WqMFqdO9MHSJy6B7TA505IMhJ1lYZg='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:,">
+<title>Unbroken Chain</title>
+<style>
+:root { --bg: #F7F7F5; --surface: #FFFFFF; --line: rgba(27,27,25,0.09); --text: #1B1B19; --text2: #5C5C57; --green: #1F8A4C; --track: #E4E4DF; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #141413; --surface: #1C1C1A; --line: rgba(237,236,232,0.08); --text: #EDECE8; --text2: #A3A29C; --green: #2F9A5B; --track: #2F2F2C; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+  font: 400 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  display: flex; justify-content: center;
+  padding: max(32px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom));
+}
+main { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 24px; }
+h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+p { margin: 0; }
+.lead { color: var(--text2); }
+.intro { display: flex; flex-direction: column; gap: 8px; }
+.chain { display: flex; align-items: center; gap: 0; }
+.chain span { width: 22px; height: 22px; border-radius: 6px; background: var(--green); }
+.chain i { width: 8px; height: 4px; background: var(--green); }
+.chain .todo { background: var(--track); }
+.steps { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; color: var(--text2); font-size: 14px; display: flex; flex-direction: column; gap: 8px; }
+.steps strong { color: var(--text); font-weight: 500; }
+</style>
+</head>
+<body>
+<main>
+  <div class="chain" aria-hidden="true"><span></span><i></i><span></span><i></i><span></span><i></i><span class="todo"></span></div>
+  <section class="intro">
+    <h1>Unbroken Chain</h1>
+    <p class="lead">Привычки, которые не рвутся: день засчитывается сам, когда всё отмечено. А в пари вы ставите 500 ₽ на 7 дней подходов, которые проверяет камера телефона.</p>
+  </section>
+  <section class="steps">
+    <p><strong>Позвали в группу?</strong></p>
+    <p>Откройте ссылку-приглашение от друга или введите код группы в приложении: «Пари» → «Группы» → «Вступить по коду».</p>
+  </section>
+</main>
+</body>
+</html>

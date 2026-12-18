@@ -26,8 +26,9 @@ const STATUS_LOOK = themed(() => ({
 /**
  * `tab` / `onChangeTab` come from MainShell, so the chosen tab survives the camera check and top-up
  * (they replace this screen for a while); without them the screen keeps the tab itself.
+ * `invite` is an invite link for the Groups tab (see GroupBetTab).
  */
-export function BetScreen({ onOpenTopUp, onOpenCoach, tab: shellTab, onChangeTab }) {
+export function BetScreen({ onOpenTopUp, onOpenCoach, tab: shellTab, onChangeTab, invite, onInviteDone }) {
   const { t } = useSession();
   const { profile, todayKey, levelInfo } = useData();
   const bet = useBet();
@@ -149,7 +150,7 @@ export function BetScreen({ onOpenTopUp, onOpenCoach, tab: shellTab, onChangeTab
   );
 
   const isGroups = tab === 'groups';
-  const body = tab === 'weekly' ? weekly : isGroups ? <GroupBetTab onOpenTopUp={onOpenTopUp} onOpenCoach={onOpenCoach} /> : history;
+  const body = tab === 'weekly' ? weekly : isGroups ? <GroupBetTab onOpenTopUp={onOpenTopUp} onOpenCoach={onOpenCoach} invite={invite} onInviteDone={onInviteDone} /> : history;
 
   return (
     <Screen
