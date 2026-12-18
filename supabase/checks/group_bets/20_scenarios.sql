@@ -462,7 +462,7 @@ select t.eq((select new_balance::text from public.create_group_bet(4, 'U60')), '
 reset role;
 
 -- =====================================================================
-\echo '--- 20. open list: fuller groups first, then the sooner closing'
+\echo '--- 20. open list: fuller groups first, then the sooner closing; lone groups newest first'
 set role authenticated;
 select t.login(61); select group_id as ga from public.create_group_bet(3, 'A') \gset
 select t.login(62); select group_id as gb, invite_code as cb from public.create_group_bet(4, 'B') \gset
@@ -476,14 +476,14 @@ select t.eq((select string_agg(case l.group_id when :'ga' then 'A' when :'gb' th
                from public.list_open_group_bets() with ordinality
                     as l(group_id, invite_code, creator_name, participants, max_participants, closes_at, is_member, ord)
               where l.group_id in (:'ga', :'gb', :'gc', :'gd')),
-            'BCAD', 'order: 3 members, 2 members, then lone groups by closing time');
-select t.ok((select bool_and(prev_n is null or prev_n > participants or (prev_n = participants and prev_c <= closes_at))
+            'BCDA', 'order: 3 members, 2 members, then lone groups newest first');
+select t.ok((select bool_and(prev_n is null or prev_n > participants or (prev_n = participants and (participants = 1 or prev_c <= closes_at)))
                from (select participants, closes_at,
                             lag(participants) over (order by ord) as prev_n,
                             lag(closes_at) over (order by ord) as prev_c
                        from public.list_open_group_bets() with ordinality
                             as l(group_id, invite_code, creator_name, participants, max_participants, closes_at, is_member, ord)) x),
-            'whole list sorted by participants desc, closes_at asc');
+            'whole list sorted by participants desc, then closes_at asc (lone groups: newest first)');
 select t.login(61);
 select t.eq((select status || ' ' || my_status || ' ' || my_settled from public.get_my_group_bets() where group_id = :'ga'), 'recruiting active false', 'recruiting: not settled');
 reset role;
@@ -498,6 +498,8 @@ select t.eq(public.group_bet_clean_name(repeat('Я', 500)), repeat('Я', 24), 'l
 select t.eq(public.group_bet_clean_name(repeat('x', 23) || ' yz'), repeat('x', 23), 'no trailing space after the cut');
 select t.eq(public.group_bet_clean_name(repeat(' ', 200) || 'Василий'), null, 'only the first 200 chars are looked at');
 select t.eq(public.group_bet_clean_name(E'\u200B\u202E\u200B'), null, 'invisible only -> null');
+select t.eq(public.group_bet_clean_name(E'\u3164\u3164\u3164'), null, 'hangul filler only -> null');
+select t.eq(public.group_bet_clean_name(E'Bo\u00ADb\uFFA0'), 'Bob', 'soft hyphen and halfwidth filler removed');
 select t.eq(public.group_bet_clean_name('!!! ***'), null, 'no letter or digit -> null');
 select t.eq(public.group_bet_clean_name('🔥🔥'), null, 'emoji only -> null');
 select t.eq(public.group_bet_clean_name(null), null, 'null -> null');

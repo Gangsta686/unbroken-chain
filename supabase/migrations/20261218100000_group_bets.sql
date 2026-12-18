@@ -204,7 +204,7 @@ as $$
              regexp_replace(
                regexp_replace(
                  regexp_replace(left(coalesce(p_name, ''), 200) collate "und-x-icu",
-                   '[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]', '', 'g'),
+                   '[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0]', '', 'g'),
                  '[[:cntrl:]]', '', 'g'),
                '\s+', ' ', 'g')), 24)) collate "und-x-icu" as v
   )
@@ -624,8 +624,9 @@ begin
      where g.status = 'recruiting'
        and g.closes_at > now()
        and c.n < g.max_participants
-     -- Groups that already have people first; lone groups sink to the bottom.
-     order by c.n desc, g.closes_at asc, g.id
+     -- Groups that already have people first; lone groups sink to the bottom,
+     -- newest lone groups first so a burst of old empty groups cannot hide a fresh one.
+     order by c.n desc, case when c.n = 1 then g.created_at end desc nulls last, g.closes_at asc, g.id
      limit 50;
 end;
 $$;
