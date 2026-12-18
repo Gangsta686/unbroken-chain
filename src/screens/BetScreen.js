@@ -6,9 +6,11 @@ import { Segmented } from '../components/Controls';
 import { Card, EmptyState, Screen, ScreenHeader } from '../components/Layout';
 import { Sheet } from '../components/Sheet';
 import { JoinCard, Scoreboard, TaskCard, WeekSummaryCard } from './BetParts';
+import { GroupBetTab } from './GroupBetTab';
 import { useSession } from '../state/SessionContext';
 import { useData } from '../state/DataContext';
 import { useBet } from '../state/BetContext';
+import { useGroupBet } from '../state/GroupBetContext';
 import { useToast } from '../state/ToastContext';
 import { colors, createStyles, radius, space, themed } from '../theme';
 import { formatWeekRange, rub } from '../format';
@@ -25,6 +27,7 @@ export function BetScreen({ onOpenTopUp, onOpenCoach }) {
   const { t } = useSession();
   const { profile, todayKey, levelInfo } = useData();
   const bet = useBet();
+  const group = useGroupBet();
   const { showToast } = useToast();
   const [tab, setTab] = useState('weekly');
   const [isRulesOpen, setRulesOpen] = useState(false);
@@ -139,8 +142,15 @@ export function BetScreen({ onOpenTopUp, onOpenCoach }) {
     </View>
   );
 
+  const isGroups = tab === 'groups';
+  const body = tab === 'weekly' ? weekly : isGroups ? <GroupBetTab onOpenTopUp={onOpenTopUp} onOpenCoach={onOpenCoach} /> : history;
+
   return (
-    <Screen onRefresh={bet.reload} isRefreshing={bet.status === 'loading'} gap={space.lg}>
+    <Screen
+      onRefresh={isGroups ? group.reload : bet.reload}
+      isRefreshing={isGroups ? group.status === 'loading' : bet.status === 'loading'}
+      gap={space.lg}
+    >
       <ScreenHeader
         title={t('bet.title')}
         subtitle={t('bet.subtitle')}
@@ -154,12 +164,18 @@ export function BetScreen({ onOpenTopUp, onOpenCoach }) {
         onChange={setTab}
         options={[
           { id: 'weekly', label: t('bet.tabWeekly') },
+          { id: 'groups', label: t('groupBet.tab') },
           { id: 'history', label: t('bet.tabHistory') },
         ]}
       />
-      {tab === 'weekly' ? weekly : history}
-      <Sheet isOpen={isRulesOpen} onClose={() => setRulesOpen(false)} title={t('bet.rules')} closeLabel={t('common.close')}>
-        {t.list('bet.rulesText').map((line) => (
+      {body}
+      <Sheet
+        isOpen={isRulesOpen}
+        onClose={() => setRulesOpen(false)}
+        title={isGroups ? t('groupBet.rulesTitle') : t('bet.rules')}
+        closeLabel={t('common.close')}
+      >
+        {t.list(isGroups ? 'groupBet.rules' : 'bet.rulesText').map((line) => (
           <View key={line} style={styles.rule}>
             <View style={styles.ruleMark} />
             <AppText variant="body" color={colors.text2} style={styles.flex}>

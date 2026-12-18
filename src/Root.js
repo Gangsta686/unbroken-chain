@@ -10,6 +10,7 @@ import { useSession } from './state/SessionContext';
 import { useLock } from './state/LockContext';
 import { DataProvider } from './state/DataContext';
 import { BetProvider } from './state/BetContext';
+import { GroupBetProvider } from './state/GroupBetContext';
 import { colors, createStyles, SCREEN_PADDING } from './theme';
 
 function Splash({ label }) {
@@ -45,19 +46,21 @@ export function Root() {
   return (
     <DataProvider>
       <BetProvider>
-        <View style={styles.fill}>
-          <View
-            style={styles.fill}
-            importantForAccessibility={isLocked || isCovered ? 'no-hide-descendants' : 'auto'}
-            accessibilityElementsHidden={isLocked || isCovered}
-          >
-            <MainShell />
+        <GroupBetProvider>
+          <View style={styles.fill}>
+            <View
+              style={styles.fill}
+              importantForAccessibility={isLocked || isCovered ? 'no-hide-descendants' : 'auto'}
+              accessibilityElementsHidden={isLocked || isCovered}
+            >
+              <MainShell />
+            </View>
+            {isLocked ? (
+              <LockScreen t={t} isUnavailable={lock.isUnavailable} onUnlock={lock.unlock} onUsePassword={() => signOut('local')} />
+            ) : null}
+            {isCovered ? <PrivacyCover /> : null}
           </View>
-          {isLocked ? (
-            <LockScreen t={t} isUnavailable={lock.isUnavailable} onUnlock={lock.unlock} onUsePassword={() => signOut('local')} />
-          ) : null}
-          {isCovered ? <PrivacyCover /> : null}
-        </View>
+        </GroupBetProvider>
       </BetProvider>
     </DataProvider>
   );

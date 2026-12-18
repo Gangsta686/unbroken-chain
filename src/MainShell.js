@@ -20,7 +20,7 @@ export function MainShell() {
   const { t } = useSession();
   const [tab, setTab] = useState('today');
   const [overlay, setOverlay] = useState(null); // 'topup' | 'security' | 'coach' | null
-  const [coachSet, setCoachSet] = useState(null); // {exerciseKey, target, unit, setNumber} for 'coach'
+  const [coachSet, setCoachSet] = useState(null); // {exerciseKey, target, unit, setNumber, source} for 'coach'
   const [isEditorOpen, setEditorOpen] = useState(false);
 
   const { refreshProfile } = useData();

@@ -16,7 +16,7 @@ import { formatShortDate, formatWeekRange, rub } from '../format';
 const DASHES = 40;
 
 /** Perforated tear line of the bet ticket, with a notch on each side. */
-function TearLine() {
+export function TearLine() {
   return (
     <View style={styles.tear} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
       <View style={[styles.notch, styles.notchLeft]} />
@@ -75,7 +75,8 @@ export function WeekSummaryCard({ t, weekStart, me, pool, count, level, isOut })
   );
 }
 
-function Stat({ value, label }) {
+/** A figure with a caption at the bottom of a ticket. */
+export function Stat({ value, label }) {
   return (
     <View style={styles.stat}>
       <AppText variant="h3" isNumeric>
@@ -88,9 +89,12 @@ function Stat({ value, label }) {
   );
 }
 
-/** Tapping a set that is not done opens the camera check of the next set; tapping a done set unmarks it. */
-export function TaskCard({ t, weekStart, todayKey, sets, onSetSets, onStartSet, isOut }) {
-  const exercise = exerciseForDay(weekStart, todayKey);
+/**
+ * Tapping a set that is not done opens the camera check of the next set; tapping a done set unmarks it.
+ * The weekly bet passes its week and day; the group bet passes its own `exercise`, `label` and `warning`.
+ */
+export function TaskCard({ t, weekStart, todayKey, sets, onSetSets, onStartSet, isOut, exercise: dayExercise, warning, label }) {
+  const exercise = dayExercise ?? exerciseForDay(weekStart, todayKey);
   const isDone = sets >= SETS_PER_DAY;
   const left = SETS_PER_DAY - sets;
   return (
@@ -111,7 +115,7 @@ export function TaskCard({ t, weekStart, todayKey, sets, onSetSets, onStartSet, 
         ) : (
           <View style={styles.gap4}>
             <AppText variant="meta" color={colors.text2}>
-              {t('bet.taskToday')}
+              {label ?? t('bet.taskToday')}
             </AppText>
             <AppText variant="h2">{t('bet.taskTitle', { exercise: t(`bet.exercises.${exercise.key}`, { amount: exercise.amount }) })}</AppText>
             <AppText variant="meta" color={colors.text2}>
@@ -165,7 +169,7 @@ export function TaskCard({ t, weekStart, todayKey, sets, onSetSets, onStartSet, 
       <View style={styles.warning}>
         <Ionicons name="alert-circle-outline" size={16} color={colors.redText} style={styles.warningIcon} />
         <AppText variant="meta" color={colors.text2} style={styles.flex}>
-          {t('bet.missWarning')}
+          {warning ?? t('bet.missWarning')}
         </AppText>
       </View>
     </Card>

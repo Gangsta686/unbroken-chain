@@ -123,3 +123,51 @@ test('joinWeekly returns the participant and new balance', async () => {
   assert.equal(res.newBalance, 700);
   assert.deepEqual(client.calls[0].params, { participant_name: 'Me', target_week_start: '2026-11-30' });
 });
+
+test('group bet RPCs send the contract parameter names and shape the answers', async () => {
+  const client = fakeClient([
+    { data: [{ group_id: 'g1', invite_code: 'K7M2QX', closes_at: '2026-12-18T13:00:00Z', new_balance: 750 }], error: null },
+    { data: [{ group_id: 'g1', closes_at: '2026-12-18T13:00:00Z', new_balance: 250 }], error: null },
+    { data: [{ group_id: 'g1', invite_code: 'K7M2QX', creator_name: 'Оля', participants: 2, max_participants: 10, closes_at: '2026-12-18T13:00:00Z', is_member: false }], error: null },
+    { data: [{ group_id: 'g1', status: 'running', my_days: [3, 1], my_status: 'active' }], error: null },
+    { data: [{ display_name: 'Оля', days_completed: 1, status: 'active', is_me: false }], error: null },
+    { data: [{ day_index: 1, sets_done: 2, completed: false }], error: null },
+    { data: [{ status: 'finished', my_payout: 625, new_balance: 1875 }], error: null },
+  ]);
+  const created = await api.createGroupBet(client, { joinHours: 4, name: 'Артём' });
+  assert.deepEqual(client.calls[0], { rpc: 'create_group_bet', params: { p_join_hours: 4, p_display_name: 'Артём' } });
+  assert.equal(created.inviteCode, 'K7M2QX');
+  assert.equal(created.newBalance, 750);
+
+  const joined = await api.joinGroupBet(client, { code: 'K7M2QX', name: 'Артём' });
+  assert.deepEqual(client.calls[1], { rpc: 'join_group_bet', params: { p_code: 'K7M2QX', p_display_name: 'Артём' } });
+  assert.equal(joined.newBalance, 250);
+
+  const open = await api.listOpenGroupBets(client);
+  assert.equal(client.calls[2].rpc, 'list_open_group_bets');
+  assert.equal(open[0].creatorName, 'Оля');
+
+  const mine = await api.fetchMyGroupBets(client);
+  assert.equal(client.calls[3].rpc, 'get_my_group_bets');
+  assert.deepEqual(mine[0].myDays, [3, 1, 0, 0, 0, 0, 0]);
+
+  const members = await api.fetchGroupBetMembers(client, 'g1');
+  assert.deepEqual(client.calls[4], { rpc: 'get_group_bet_members', params: { p_group_id: 'g1' } });
+  assert.equal(members[0].daysCompleted, 1);
+
+  const saved = await api.logGroupSets(client, { groupId: 'g1', sets: 2 });
+  assert.deepEqual(client.calls[5], { rpc: 'log_group_set', params: { p_group_id: 'g1', p_sets_done: 2 } });
+  assert.equal(saved.sets_done, 2);
+
+  const synced = await api.syncGroupBet(client, 'g1');
+  assert.deepEqual(client.calls[6], { rpc: 'sync_group_bet', params: { p_group_id: 'g1' } });
+  assert.deepEqual(synced, { status: 'finished', myPayout: 625, newBalance: 1875 });
+});
+
+test('group bet errors keep their own codes', async () => {
+  for (const code of ['group_not_found', 'recruitment_closed', 'group_full', 'already_in_group_bet', 'invalid_join_hours',
+    'not_a_member', 'group_not_running', 'participant_out', 'invalid_sets', 'insufficient_balance', 'already_joined']) {
+    const client = fakeClient([{ data: null, error: { message: code } }]);
+    await assert.rejects(api.joinGroupBet(client, { code: 'X', name: 'Y' }), (err) => err.code === code);
+  }
+});

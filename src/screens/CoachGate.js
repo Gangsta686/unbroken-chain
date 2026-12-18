@@ -6,6 +6,7 @@ import React, { useCallback, useMemo, useRef } from 'react';
 import { isPoseDetectionAvailable } from '../../modules/pose-landmarks';
 import { SETS_PER_DAY } from '../../lib/challengeUtils';
 import { useBet } from '../state/BetContext';
+import { useGroupBet } from '../state/GroupBetContext';
 import { useSession } from '../state/SessionContext';
 import { CoachNotice } from './CoachParts';
 
@@ -19,20 +20,34 @@ function loadCoachScreen() {
   }
 }
 
-/** @param {{exerciseKey: string, target: number, unit: 'reps'|'seconds', setNumber: number, onClose: () => void}} props */
-export function CoachGate({ exerciseKey, target, unit, setNumber, onClose }) {
-  const { t } = useSession();
+/**
+ * Where the set is saved: the weekly bet (log_challenge_set) or the group bet (log_group_set).
+ * Both hooks always run; the one named by `source` gives today's sets and the save function.
+ */
+function useSetLog(source) {
   const bet = useBet();
+  const group = useGroupBet();
+  if (source === 'group') return { canLog: group.canLogSets, todaySets: group.todaySets, setTodaySets: group.setTodaySets };
+  return { canLog: Boolean(bet.me), todaySets: bet.todaySets, setTodaySets: bet.setTodaySets };
+}
+
+/**
+ * @param {{exerciseKey: string, target: number, unit: 'reps'|'seconds', setNumber: number,
+ *   source?: 'weekly'|'group', onClose: () => void}} props
+ */
+export function CoachGate({ exerciseKey, target, unit, setNumber, source = 'weekly', onClose }) {
+  const { t } = useSession();
+  const log = useSetLog(source);
   const CoachScreen = useMemo(loadCoachScreen, []);
-  const betRef = useRef(bet);
-  betRef.current = bet;
+  const logRef = useRef(log);
+  logRef.current = log;
 
   // The same call as a tap on a set in the task card: the server logs the set. Resolves with
   // {ok}; a retry sends the same number of sets again (the camera part is not repeated).
   const targetRef = useRef(null);
   const markSet = useCallback(async () => {
-    const { me, todaySets, setTodaySets } = betRef.current;
-    if (!me) return { ok: false };
+    const { canLog, todaySets, setTodaySets } = logRef.current;
+    if (!canLog) return { ok: false };
     if (targetRef.current === null) {
       if (todaySets >= SETS_PER_DAY) return { ok: true };
       targetRef.current = todaySets + 1;
