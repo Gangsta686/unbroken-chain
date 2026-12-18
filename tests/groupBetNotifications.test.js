@@ -41,18 +41,23 @@ test('running: a reminder 3 hours before the end of each day still to do, and th
   assert.equal(plan[plan.length - 1].at, START + 7 * DAY);
 });
 
-test('running: today done means no reminder for today; inside the last 3 hours none either', () => {
+test('running: today done means no reminder for today; once its moment has passed, none', () => {
   const now = START + 2 * DAY + 5 * H;
   const done = n.planGroupNotifications([group({ my_days: [3, 3, 3, 0, 0, 0, 0] })], now);
   assert.equal(ids(done).includes('group:g1:day:2'), false);
   assert.equal(ids(done)[0], 'group:g1:day:3');
   const late = n.planGroupNotifications([group()], START + 3 * DAY - 2 * H); // 2 h left of day 3
   assert.equal(ids(late).includes('group:g1:day:2'), false);
-  // Less than a minute ahead: not scheduled.
+});
+
+test('less than a minute ahead: still in the plan (a scheduled one is kept) but marked as soon', () => {
   const edge = n.planGroupNotifications([group()], START + 3 * DAY - 3 * H - 30 * 1000);
-  assert.equal(ids(edge).includes('group:g1:day:2'), false);
-  const justIn = n.planGroupNotifications([group()], START + 3 * DAY - 3 * H - 61 * 1000);
-  assert.equal(ids(justIn)[0], 'group:g1:day:2');
+  assert.equal(edge[0].id, 'group:g1:day:2');
+  assert.equal(edge[0].isSoon, true);
+  const later = n.planGroupNotifications([group()], START + 3 * DAY - 3 * H - 61 * 1000);
+  assert.equal(later[0].id, 'group:g1:day:2');
+  assert.equal(later[0].isSoon, false);
+  assert.equal(later.slice(1).some((i) => i.isSoon), false);
 });
 
 test('nothing for groups I am out of, cancelled or finished groups', () => {
@@ -65,20 +70,33 @@ test('nothing for groups I am out of, cancelled or finished groups', () => {
   assert.deepEqual(n.planGroupNotifications(null, now), []);
 });
 
-test('recruiting: the closing; with 2+ players also the days and the end, alone only the closing', () => {
-  const now = START - 2 * H;
-  const recruiting = (participants) => group({ status: 'recruiting', starts_at: null, ends_at: null, participants, my_days: [] });
-  const alone = n.planGroupNotifications([recruiting(1)], now);
+const recruiting = (participants, over = {}) =>
+  group({ status: 'recruiting', starts_at: null, ends_at: null, participants, my_days: [], ...over });
+
+test('recruiting alone: only the closing, no day reminders (the group may still be cancelled)', () => {
+  const alone = n.planGroupNotifications([recruiting(1)], START - 2 * H);
   assert.deepEqual(ids(alone), ['group:g1:close']);
   assert.equal(alone[0].at, START);
   assert.equal(alone[0].participants, 1);
-  const two = n.planGroupNotifications([recruiting(2)], now);
+  assert.equal(alone[0].isSoon, false);
+  // Closing in less than a minute: kept in the plan, marked as soon.
+  const soon = n.planGroupNotifications([recruiting(1)], START - 30 * 1000);
+  assert.deepEqual(ids(soon), ['group:g1:close']);
+  assert.equal(soon[0].isSoon, true);
+  // Recruitment time is up and still alone: nothing (no start is certain).
+  assert.deepEqual(n.planGroupNotifications([recruiting(1)], START + 10 * 1000), []);
+});
+
+test('recruiting with 2+ players: the closing, the days and the end; past its closing it counts as running', () => {
+  const two = n.planGroupNotifications([recruiting(2)], START - 2 * H);
   assert.deepEqual(ids(two), ['group:g1:close', ...Array.from({ length: 7 }, (_, d) => `group:g1:day:${d}`), 'group:g1:end']);
   assert.equal(two[1].at, START + DAY - 3 * H);
   assert.equal(two[1].setsLeft, 3);
   assert.equal(two[two.length - 1].at, START + 7 * DAY);
-  // Recruitment closing in less than a minute: no closing notification.
-  assert.deepEqual(n.planGroupNotifications([recruiting(1)], START - 30 * 1000), []);
+  // The server has not said "running" yet: the closing is gone, the days and the end stay.
+  const overdue = n.planGroupNotifications([recruiting(3)], START + 5 * 60 * 1000);
+  assert.deepEqual(ids(overdue), [...Array.from({ length: 7 }, (_, d) => `group:g1:day:${d}`), 'group:g1:end']);
+  assert.equal(overdue.some((i) => i.isSoon), false);
 });
 
 test('several groups: my active group only, sorted by time', () => {
@@ -98,27 +116,32 @@ test('plan times follow the server clock once the group times are moved by the o
   assert.equal(today.at - phoneNow, START + 3 * DAY - 3 * H - serverNow);
 });
 
-test('identifiers: fixed per group, all of them known for cancelling', () => {
-  const all = n.groupNotificationIds('g1');
-  assert.equal(all.length, 9);
-  assert.equal(all[0], 'group:g1:close');
-  assert.equal(all[8], 'group:g1:end');
-  assert.equal(all.every(n.isGroupNotificationId), true);
+test('identifiers: fixed per group and moment, recognised as group ones', () => {
+  const plan = n.planGroupNotifications([recruiting(2)], START - 2 * H);
+  assert.equal(new Set(ids(plan)).size, plan.length);
+  assert.equal(plan.every((i) => n.isGroupNotificationId(i.id)), true);
+  assert.deepEqual(ids(n.planGroupNotifications([recruiting(2)], START - H)), ids(plan)); // the same next time
   assert.equal(n.isGroupNotificationId('3f2a-habit'), false);
-  const plan = n.planGroupNotifications([group()], START + 2 * DAY + 5 * H);
-  assert.equal(plan.every((i) => all.includes(i.id)), true);
+  assert.equal(n.isGroupNotificationId(undefined), false);
 });
 
 test('texts: closing with and without other players, sets left, the end; tap data', () => {
   const ru = createTranslator('ru');
   const en = createTranslator('en');
   assert.match(n.groupNotificationContent(ru, { kind: 'close', participants: 3 }).body, /Пари началось/);
-  assert.match(n.groupNotificationContent(ru, { kind: 'close', participants: 1 }).body, /Без новых участников группа отменяется/);
-  assert.deepEqual(n.groupNotificationContent(ru, { kind: 'day', setsLeft: 2 }), {
-    title: 'Осталось 3 часа',
-    body: 'Сделайте ещё 2 подхода в групповом пари, иначе вы выбываете.',
+  // Alone when planned: friends may have joined since, so it does not say the group is cancelled.
+  assert.deepEqual(n.groupNotificationContent(ru, { kind: 'close', participants: 1 }), {
+    title: 'Набор закрыт',
+    body: 'Откройте приложение: если в группу кто-то вступил, пари уже началось и идёт первый день. Если нет — группа отменится, а взнос 500 ₽ вернётся на баланс.',
   });
-  assert.equal(n.groupNotificationContent(ru, { kind: 'day', setsLeft: 1 }).body, 'Сделайте ещё 1 подход в групповом пари, иначе вы выбываете.');
+  assert.match(n.groupNotificationContent(en, { kind: 'close', participants: 1 }).body, /^Open the app: if someone joined/);
+  // Android may deliver late: no exact time promised.
+  assert.deepEqual(n.groupNotificationContent(ru, { kind: 'day', setsLeft: 2 }), {
+    title: 'Осталось меньше 3 часов',
+    body: 'Сделайте ещё 2 подхода в групповом пари до конца дня, иначе вы выбываете.',
+  });
+  assert.equal(n.groupNotificationContent(ru, { kind: 'day', setsLeft: 1 }).body, 'Сделайте ещё 1 подход в групповом пари до конца дня, иначе вы выбываете.');
+  assert.equal(n.groupNotificationContent(en, { kind: 'day', setsLeft: 3 }).title, 'Less than 3 hours left');
   assert.equal(n.groupNotificationContent(en, { kind: 'end' }).title, 'The group bet is over');
   for (const t of [ru, en]) {
     for (const item of [{ kind: 'close', participants: 1 }, { kind: 'close', participants: 2 }, { kind: 'day', setsLeft: 3 }, { kind: 'end' }]) {

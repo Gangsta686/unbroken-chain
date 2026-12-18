@@ -18,8 +18,24 @@ test('parseGroupLink reads the app link in its forms', () => {
 test('parseGroupLink reads the invite page link', () => {
   assert.deepEqual(links.parseGroupLink('https://gangsta686.github.io/unbroken-chain/join/?c=K7M2QX'), { code: 'K7M2QX' });
   assert.deepEqual(links.parseGroupLink('https://gangsta686.github.io/unbroken-chain/join?c=k7m2-qx'), { code: 'K7M2QX' });
+  assert.deepEqual(links.parseGroupLink('https://Gangsta686.GitHub.io/unbroken-chain/join/?c=K7M2QX'), { code: 'K7M2QX' });
   assert.deepEqual(links.parseGroupLink('https://gangsta686.github.io/unbroken-chain/join/'), { code: null });
   assert.equal(links.parseGroupLink('https://gangsta686.github.io/unbroken-chain/'), null);
+});
+
+test('parseGroupLink takes https links only from the invite page host and path', () => {
+  for (const url of [
+    'https://evil.example/unbroken-chain/join/?c=K7M2QX',
+    'https://evil.example/join/?c=K7M2QX',
+    'https://gangsta686.github.io.evil.example/unbroken-chain/join/?c=K7M2QX',
+    'https://user@gangsta686.github.io/unbroken-chain/join/?c=K7M2QX',
+    'https://gangsta686.github.io:8443/unbroken-chain/join/?c=K7M2QX',
+    'https://gangsta686.github.io/other/join/?c=K7M2QX',
+    'https://gangsta686.github.io/unbroken-chain/join/more?c=K7M2QX',
+    'http://gangsta686.github.io/unbroken-chain/join/?c=K7M2QX',
+  ]) {
+    assert.equal(links.parseGroupLink(url), null, url);
+  }
 });
 
 test('parseGroupLink: a group link with a wrong code, and links that are not about groups', () => {
@@ -54,8 +70,11 @@ test('the share text has the link, the code and the time left', () => {
   const text = ru('groupBet.shareMessage', { url: links.inviteUrl('K7M2QX'), code: 'K7M2QX', time: '2 ч 14 мин' });
   assert.equal(
     text,
-    'Вступайте в мою группу в Unbroken Chain: https://gangsta686.github.io/unbroken-chain/join/?c=K7M2QX — или введите код K7M2QX во вкладке «Пари» → «Группы». Набор закроется через 2 ч 14 мин.'
+    'Вступайте в мою группу в Unbroken Chain: https://gangsta686.github.io/unbroken-chain/join/?c=K7M2QX — или введите код K7M2QX во вкладке «Пари» → «Группы». Набор закроется через 2 ч 14 мин.\n' +
+      'Условия: взнос 500 ₽, 7 дней по 3 подхода в день. Кто дойдёт до конца, вернёт взнос и поровну разделит взносы выбывших.'
   );
   const en = createTranslator('en');
-  assert.match(en('groupBet.shareMessage', { url: links.inviteUrl('K7M2QX'), code: 'K7M2QX', time: '2 h 14 min' }), /join\/\?c=K7M2QX .*K7M2QX.*2 h 14 min/);
+  const enText = en('groupBet.shareMessage', { url: links.inviteUrl('K7M2QX'), code: 'K7M2QX', time: '2 h 14 min' });
+  assert.match(enText, /join\/\?c=K7M2QX .*code K7M2QX .*2 h 14 min/);
+  assert.match(enText, /500 ₽ entry fee, 7 days, 3 sets a day/);
 });

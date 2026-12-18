@@ -11,6 +11,7 @@ import { useLock } from './state/LockContext';
 import { DataProvider } from './state/DataContext';
 import { BetProvider } from './state/BetContext';
 import { GroupBetProvider } from './state/GroupBetContext';
+import { clearGroupNotifications } from '../lib/notifications';
 import { colors, createStyles, SCREEN_PADDING } from './theme';
 
 function Splash({ label }) {
@@ -40,6 +41,12 @@ export function Root() {
   // Never show account data before we know whether the lock is on.
   if (!lock.isReady) return <Splash label={t('common.loading')} />;
 
+  // "Sign in with the password" signs out on this phone: this account's group notifications go too.
+  const passwordSignIn = async () => {
+    const res = await signOut('local');
+    if (res?.ok !== false) await clearGroupNotifications().catch(() => {});
+  };
+
   const isLocked = lock.settings.enabled && lock.isLocked;
   const isCovered = lock.settings.enabled && lock.isCovered && !isLocked;
 
@@ -56,7 +63,7 @@ export function Root() {
               <MainShell />
             </View>
             {isLocked ? (
-              <LockScreen t={t} isUnavailable={lock.isUnavailable} onUnlock={lock.unlock} onUsePassword={() => signOut('local')} />
+              <LockScreen t={t} isUnavailable={lock.isUnavailable} onUnlock={lock.unlock} onUsePassword={passwordSignIn} />
             ) : null}
             {isCovered ? <PrivacyCover /> : null}
           </View>

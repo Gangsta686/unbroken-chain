@@ -34,7 +34,7 @@ import {
   sortMembers,
 } from '../../lib/groupBetUtils';
 import { groupNotificationContent, groupNotificationData, planGroupNotifications } from '../../lib/groupBetNotifications';
-import { applyGroupNotifications, askGroupNotificationPermission, cancelGroupNotifications } from '../../lib/notifications';
+import { applyGroupNotifications, askGroupNotificationPermission } from '../../lib/notifications';
 import { haptic } from '../../lib/haptics';
 import { rub } from '../format';
 import { useSession } from './SessionContext';
@@ -394,11 +394,6 @@ export function GroupBetProvider({ children }) {
     }, NOTIFY_DEBOUNCE_MS);
     return () => clearTimeout(id);
   }, [userId, status, groups, permissionTick, t]);
-
-  // Signing out unmounts the signed-in app: this account's group notifications stop.
-  useEffect(() => () => {
-    cancelGroupNotifications().catch(() => {});
-  }, []);
 
   // ---- Create and join: errors go back to the sheet (a toast would be hidden under it) ----
 

@@ -86,6 +86,7 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach, invite, onInviteDone }) 
   };
   const openJoin = (target) => {
     setSheetError(null);
+    setCreateOpen(false);
     setJoinTarget(target);
   };
   const closeSheets = () => {

@@ -41,13 +41,13 @@ export function MainShell() {
   }, []);
 
   // An invite link or a tap on a group notification opens Bet → Groups (with the join sheet for a
-  // link). Never over the lock screen or the privacy cover: it waits until the app is unlocked,
-  // and a camera check in progress is not interrupted.
+  // link). Never over the lock screen or the privacy cover: it waits until the app is unlocked.
+  // A camera check or a top-up in progress is not interrupted: it waits until that screen closes.
   const lock = useLock();
   const isHidden = Boolean(lock.settings.enabled && (lock.isLocked || lock.isCovered));
   const [openRequest, markOpenHandled] = useGroupOpenRequests();
   useEffect(() => {
-    if (!openRequest || isHidden || overlay === 'coach') return;
+    if (!openRequest || isHidden || overlay === 'coach' || overlay === 'topup') return;
     markOpenHandled();
     if (overlay) closeOverlay();
     setTab('bet');

@@ -13,6 +13,7 @@ import { useToast } from '../state/ToastContext';
 import { useTheme } from '../state/ThemeContext';
 import { achievementProgress, MEDALS_TOTAL } from '../../lib/achievements';
 import { prizeMultiplier } from '../../lib/xp';
+import { clearGroupNotifications } from '../../lib/notifications';
 import { colors, createStyles, PRESS_SCALE, radius, space } from '../theme';
 import { rub } from '../format';
 
@@ -51,6 +52,8 @@ export function ProfileScreen({ onOpenTopUp, onOpenSecurity }) {
     await data.cancelAllReminders();
     const res = await signOut('local');
     if (!res.ok) showToast('error', t(res.errorKey));
+    // Group bet notifications: the scheduled ones and the ones already shown.
+    else await clearGroupNotifications().catch(() => {});
   };
 
   const name = profile?.display_name || user?.email?.split('@')[0] || '';
