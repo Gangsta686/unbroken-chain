@@ -195,11 +195,11 @@ test('test group (day_seconds 300): a reminder 1 minute before the end of today 
   assert.equal(noEnd[noEnd.length - 1].at, START + 35 * M);
 });
 
-test('test group recruiting: closing after 2 minutes; with 2+ players its 5-minute days follow', () => {
+test('test group recruiting: closing after 2 minutes, then its 5-minute days (alone too)', () => {
   const created = START - 2 * M;
   const rec = (participants) =>
     testGroup({ status: 'recruiting', created_at: new Date(created).toISOString(), starts_at: null, ends_at: null, participants, my_days: [] });
-  assert.deepEqual(ids(n.planGroupNotifications([rec(1)], created + 1000)), ['group:t1:close']);
+  assert.deepEqual(ids(n.planGroupNotifications([rec(1)], created + 1000)), ['group:t1:close', 'group:t1:day:0', 'group:t1:day:1', 'group:t1:end']);
   const plan = n.planGroupNotifications([rec(2)], created + 1000);
   assert.equal(plan[0].id, 'group:t1:close');
   assert.equal(plan[0].at, START);
@@ -209,7 +209,7 @@ test('test group recruiting: closing after 2 minutes; with 2+ players its 5-minu
   assert.equal(plan[plan.length - 1].at, START + 35 * M);
 });
 
-test('test group texts: "less than a minute" without a time promised, the 10 ₽ refund', () => {
+test('test group texts: "less than a minute" without a time promised; no refund promise when alone', () => {
   const ru = createTranslator('ru');
   const en = createTranslator('en');
   const day = { kind: 'day', setsLeft: 2, isTest: true, entryFee: 10 };
@@ -218,10 +218,30 @@ test('test group texts: "less than a minute" without a time promised, the 10 ₽
     body: 'Сделайте ещё 2 подхода в групповом пари до конца дня, иначе вы выбываете.',
   });
   assert.equal(n.groupNotificationContent(en, day).title, 'Less than a minute left');
+  // A test group starts even alone, so its closing never promises a refund.
   const alone = n.groupNotificationContent(ru, { kind: 'close', participants: 1, isTest: true, entryFee: 10 });
-  assert.match(alone.body, /взнос 10\u00a0₽ вернётся/);
+  assert.equal(alone.body, 'Пари началось: 7 дней по 3 подхода в день. Первый день уже идёт.');
+  const normalAlone = n.groupNotificationContent(ru, { kind: 'close', participants: 1, isTest: false, entryFee: 500 });
+  assert.match(normalAlone.body, /взнос 500\u00a0₽ вернётся/);
   for (const t of [ru, en]) {
     const { title, body } = n.groupNotificationContent(t, day);
     assert.equal(/!|\d{1,2}:\d{2}/.test(title + body), false, 'no exclamation marks, no clock time');
   }
+});
+
+test('a lone test group plans its days while recruiting (it starts alone)', () => {
+  const MIN = 60 * 1000;
+  const lone = recruiting(1, {
+    is_test: true,
+    day_seconds: 300,
+    entry_fee: 10,
+    closes_at: new Date(START).toISOString(),
+    starts_at: new Date(START).toISOString(),
+    ends_at: new Date(START + 35 * MIN).toISOString(),
+  });
+  const plan = n.planGroupNotifications([lone], START - MIN);
+  assert.equal(plan[0].id, 'group:g1:close');
+  assert.ok(plan.some((i) => i.kind === 'day'), 'day reminders are planned');
+  // A lone normal group still waits for a second player.
+  assert.deepEqual(ids(n.planGroupNotifications([recruiting(1)], START - MIN)), ['group:g1:close']);
 });

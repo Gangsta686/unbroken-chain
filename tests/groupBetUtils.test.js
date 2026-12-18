@@ -571,3 +571,10 @@ test('latestResult: a test result stays on top for 15 minutes and never hides an
   assert.equal(g.latestResult([test1], testEnded + 16 * M), null);
   assert.equal(g.latestResult([regular], regularEnded + 3 * 24 * H + 1), null);
 });
+
+test('groupMinParticipants: a test group runs alone, a normal one needs 2', () => {
+  const g = require('../lib/groupBetUtils');
+  assert.equal(g.groupMinParticipants({ isTest: true }), 1);
+  assert.equal(g.groupMinParticipants({ isTest: false }), 2);
+  assert.equal(g.groupMinParticipants(null), 2);
+});

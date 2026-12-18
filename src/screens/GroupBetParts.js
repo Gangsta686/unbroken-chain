@@ -19,10 +19,10 @@ import { toDateKey } from '../../lib/streak';
 import {
   DEFAULT_JOIN_HOURS,
   GROUP_DAYS,
-  GROUP_MIN_PARTICIPANTS,
   TEST_GROUP,
   TEST_JOIN_HOURS,
   estimatedPayout,
+  groupMinParticipants,
   formatClock,
   formatDayLength,
   formatDuration,
@@ -215,7 +215,7 @@ export function RecruitingTicket({ t, group, phase, onShare }) {
         }
       />
       {phase === 'closing' ? (
-        <Working text={t(group.participants < GROUP_MIN_PARTICIPANTS ? 'groupBet.closingCancel' : 'groupBet.closing')} />
+        <Working text={t(group.participants < groupMinParticipants(group) ? 'groupBet.closingCancel' : 'groupBet.closing')} />
       ) : (
         <View style={styles.gap2}>
           <LiveClock t={t} until={group.closesAt} labelKey="groupBet.countdownLabel" />
@@ -237,7 +237,7 @@ export function RecruitingNotes({ t, group }) {
       items={[
         { icon: 'people-outline', text: t(group?.isTest ? 'groupBet.inviteHintTest' : 'groupBet.inviteHint') },
         { icon: 'play-outline', text: t('groupBet.startNote', { day }) },
-        { icon: 'information-circle-outline', text: t('groupBet.minNote', { fee }) },
+        { icon: 'information-circle-outline', text: group?.isTest ? t('groupBet.minNoteTest') : t('groupBet.minNote', { fee }) },
       ]}
     />
   );
