@@ -132,7 +132,7 @@ test('texts: closing with and without other players, sets left, the end; tap dat
   // Alone when planned: friends may have joined since, so it does not say the group is cancelled.
   assert.deepEqual(n.groupNotificationContent(ru, { kind: 'close', participants: 1 }), {
     title: 'Набор закрыт',
-    body: 'Откройте приложение: если в группу кто-то вступил, пари уже началось и идёт первый день. Если нет — группа отменится, а взнос 500 ₽ вернётся на баланс.',
+    body: 'Откройте приложение: если в группу кто-то вступил, пари уже началось и идёт первый день. Если нет — группа отменится, а взнос 500\u00a0₽ вернётся на баланс.',
   });
   assert.match(n.groupNotificationContent(en, { kind: 'close', participants: 1 }).body, /^Open the app: if someone joined/);
   // Android may deliver late: no exact time promised.
@@ -155,4 +155,68 @@ test('texts: closing with and without other players, sets left, the end; tap dat
   assert.equal(n.isGroupNotificationData(data), true);
   assert.equal(n.isGroupNotificationData({}), false);
   assert.equal(n.isGroupNotificationData(null), false);
+});
+
+// ---- test groups: a "day" of 5 minutes, the reminder 1 minute before its end ----
+
+const M = 60 * 1000;
+const testGroup = (over = {}) =>
+  group({
+    group_id: 't1',
+    is_test: true,
+    day_seconds: 300,
+    entry_fee: 10,
+    ends_at: new Date(START + 35 * M).toISOString(),
+    my_days: [3, 1, 0, 0, 0, 0, 0],
+    ...over,
+  });
+
+test('test group (day_seconds 300): a reminder 1 minute before the end of each 5-minute day, the end after 35 minutes', () => {
+  const now = START + 6 * M; // day 2, 1 of 3 sets done
+  const plan = n.planGroupNotifications([testGroup()], now);
+  assert.deepEqual(ids(plan), ['group:t1:day:1', 'group:t1:day:2', 'group:t1:day:3', 'group:t1:day:4', 'group:t1:day:5', 'group:t1:day:6', 'group:t1:end']);
+  assert.equal(plan[0].at, START + 10 * M - M);
+  assert.equal(plan[0].setsLeft, 2);
+  assert.equal(plan[1].at, START + 15 * M - M);
+  assert.equal(plan[5].at, START + 35 * M - M);
+  assert.equal(plan[6].at, START + 35 * M);
+  assert.equal(plan.every((i) => i.isTest && i.entryFee === 10), true);
+  assert.equal(n.TEST_DAY_REMINDER_LEAD_MS, M);
+  // Under a minute before the end of today: kept if scheduled, not scheduled anew.
+  const late = n.planGroupNotifications([testGroup()], START + 8 * M + 30 * 1000);
+  assert.equal(late[0].id, 'group:t1:day:1');
+  assert.equal(late[0].isSoon, true);
+  // Without an end from the server: 7 days of 5 minutes.
+  const noEnd = n.planGroupNotifications([testGroup({ ends_at: null })], now);
+  assert.equal(noEnd[noEnd.length - 1].at, START + 35 * M);
+});
+
+test('test group recruiting: closing after 2 minutes; with 2+ players its 5-minute days follow', () => {
+  const created = START - 2 * M;
+  const rec = (participants) =>
+    testGroup({ status: 'recruiting', created_at: new Date(created).toISOString(), starts_at: null, ends_at: null, participants, my_days: [] });
+  assert.deepEqual(ids(n.planGroupNotifications([rec(1)], created + 1000)), ['group:t1:close']);
+  const plan = n.planGroupNotifications([rec(2)], created + 1000);
+  assert.equal(plan[0].id, 'group:t1:close');
+  assert.equal(plan[0].at, START);
+  assert.equal(plan[1].id, 'group:t1:day:0');
+  assert.equal(plan[1].at, START + 4 * M);
+  assert.equal(plan[plan.length - 1].at, START + 35 * M);
+});
+
+test('test group texts: "less than a minute" without a time promised, the 10 ₽ refund', () => {
+  const ru = createTranslator('ru');
+  const en = createTranslator('en');
+  const day = { kind: 'day', setsLeft: 2, isTest: true, entryFee: 10 };
+  assert.deepEqual(n.groupNotificationContent(ru, day), {
+    title: 'Осталось меньше минуты',
+    body: 'Сделайте ещё 2 подхода в групповом пари до конца дня, иначе вы выбываете.',
+  });
+  assert.equal(n.groupNotificationContent(en, day).title, 'Less than a minute left');
+  const alone = n.groupNotificationContent(ru, { kind: 'close', participants: 1, isTest: true, entryFee: 10 });
+  assert.match(alone.body, /взнос 10\u00a0₽ вернётся/);
+  for (const t of [ru, en]) {
+    const { title, body } = n.groupNotificationContent(t, day);
+    assert.equal(/!|\d{1,2}:\d{2}/.test(title + body), false, 'no exclamation marks, no clock time');
+  }
 });

@@ -1,5 +1,6 @@
 // Pieces of the group bet tab: the group ticket (recruiting or running), the board of players,
 // the result, the open groups and the sheets that take the fee.
+// The fee and the length of a day are the group's own (a test group: 10 ₽ and 5 minutes).
 
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -18,13 +19,18 @@ import {
   DEFAULT_JOIN_HOURS,
   GROUP_DAYS,
   GROUP_MIN_PARTICIPANTS,
-  JOIN_HOURS_OPTIONS,
-  currentGroupDay,
+  TEST_GROUP,
+  TEST_JOIN_HOURS,
   estimatedPayout,
   formatClock,
+  formatDayLength,
   formatDuration,
+  groupDayMs,
   groupEndedAt,
+  groupEntryFee,
+  groupPhase,
   groupPool,
+  groupToday,
   joinableGroups,
   memberCells,
   missedDayIndex,
@@ -130,6 +136,32 @@ function Ticket({ children, bottom }) {
   );
 }
 
+/** "Пробная": a test group (admin only). `onTicket`: on the amber ticket rather than a card. */
+export function TestMark({ t, onTicket = false }) {
+  return (
+    <View style={[styles.testMark, onTicket && styles.testMarkTicket]}>
+      <AppText variant="small" weight={500} color={onTicket ? colors.amberText : colors.text2}>
+        {t('groupBet.testLabel')}
+      </AppText>
+    </View>
+  );
+}
+
+/** The ticket's top line: what is going on, the "Пробная" mark, and something on the right. */
+function TicketHead({ t, group, label, right }) {
+  return (
+    <View style={styles.between}>
+      <View style={[styles.flexShrink, styles.headLeft]}>
+        <AppText variant="label" weight={400} color={colors.amberText} isNumeric>
+          {label}
+        </AppText>
+        {group.isTest ? <TestMark t={t} onTicket /> : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
 function StatusMark({ label, isGood }) {
   return (
     <View style={styles.status}>
@@ -170,14 +202,16 @@ export function RecruitingTicket({ t, group, phase, onShare }) {
         </View>
       }
     >
-      <View style={styles.between}>
-        <AppText variant="label" weight={400} color={colors.amberText}>
-          {t('groupBet.recruiting')}
-        </AppText>
-        <AppText variant="meta" weight={500} color={colors.amberText} isNumeric>
-          {t('groupBet.membersOf', { count: group.participants, max: group.maxParticipants })}
-        </AppText>
-      </View>
+      <TicketHead
+        t={t}
+        group={group}
+        label={t('groupBet.recruiting')}
+        right={
+          <AppText variant="meta" weight={500} color={colors.amberText} isNumeric>
+            {t('groupBet.membersOf', { count: group.participants, max: group.maxParticipants })}
+          </AppText>
+        }
+      />
       {phase === 'closing' ? (
         <Working text={t(group.participants < GROUP_MIN_PARTICIPANTS ? 'groupBet.closingCancel' : 'groupBet.closing')} />
       ) : (
@@ -192,14 +226,16 @@ export function RecruitingTicket({ t, group, phase, onShare }) {
   );
 }
 
-/** What happens when recruitment closes. */
-export function RecruitingNotes({ t }) {
+/** What happens when recruitment closes (with the group's day length and fee). */
+export function RecruitingNotes({ t, group }) {
+  const day = formatDayLength(t, groupDayMs(group));
+  const fee = rub(groupEntryFee(group));
   return (
     <Notes
       items={[
-        { icon: 'people-outline', text: t('groupBet.inviteHint') },
-        { icon: 'play-outline', text: t('groupBet.startNote') },
-        { icon: 'information-circle-outline', text: t('groupBet.minNote') },
+        { icon: 'people-outline', text: t(group?.isTest ? 'groupBet.inviteHintTest' : 'groupBet.inviteHint') },
+        { icon: 'play-outline', text: t('groupBet.startNote', { day }) },
+        { icon: 'information-circle-outline', text: t('groupBet.minNote', { fee }) },
       ]}
     />
   );
@@ -236,24 +272,20 @@ export function MemberNames({ t, members, count, max }) {
 export function RunningTicket({ t, group, today, phase, stillIn }) {
   const players = group.participants;
   const inGame = Math.min(players, stillIn ?? players);
+  const fee = groupEntryFee(group);
   return (
     <Ticket
       bottom={
         <View style={styles.stats}>
-          <Stat value={rub(groupPool(players))} label={t('groupBet.pool')} />
+          <Stat value={rub(groupPool(players, fee))} label={t('groupBet.pool')} />
           <View style={styles.statDivider} />
-          <Stat value={`≈ ${rub(estimatedPayout(players, inGame))}`} label={t('groupBet.payoutIfFinish')} />
+          <Stat value={`≈ ${rub(estimatedPayout(players, inGame, fee))}`} label={t('groupBet.payoutIfFinish')} />
           <View style={styles.statDivider} />
           <Stat value={t('groupBet.stillInOf', { count: inGame, total: players })} label={t('groupBet.stillIn')} />
         </View>
       }
     >
-      <View style={styles.between}>
-        <AppText variant="label" weight={400} color={colors.amberText} isNumeric>
-          {t('groupBet.dayOf', { n: today.number })}
-        </AppText>
-        <StatusMark label={t('groupBet.inGame')} isGood />
-      </View>
+      <TicketHead t={t} group={group} label={t('groupBet.dayOf', { n: today.number })} right={<StatusMark label={t('groupBet.inGame')} isGood />} />
       {phase === 'finishing' ? (
         <Working text={t('groupBet.finishing')} />
       ) : (
@@ -271,22 +303,24 @@ export function RunningTicket({ t, group, today, phase, stillIn }) {
  * may already start or join another group.
  */
 export function OutCard({ t, group, stillIn }) {
-  const day = currentGroupDay(group.startsAt, Date.now());
+  const day = groupToday(group, Date.now());
   const missedDay = missedDayIndex(group.myDays, day.index);
   const inGame = Math.min(group.participants, stillIn ?? group.participants);
+  const dayLength = formatDayLength(t, groupDayMs(group));
   return (
     <Card>
       <View style={styles.gap4}>
         <View style={styles.status}>
           <View style={[styles.statusDot, { backgroundColor: colors.red }]} />
           <AppText variant="h3">{t('groupBet.out')}</AppText>
+          {group.isTest ? <TestMark t={t} /> : null}
         </View>
         <AppText variant="meta" color={colors.text2} isNumeric>
           {t('groupBet.outMeta', { code: group.inviteCode, n: day.number, count: inGame, total: group.participants })}
         </AppText>
       </View>
       <AppText variant="body" color={colors.text2}>
-        {missedDay >= 0 ? t('groupBet.outText', { n: missedDay + 1 }) : t('groupBet.outTextNoDay')}
+        {missedDay >= 0 ? t('groupBet.outText', { n: missedDay + 1, day: dayLength }) : t('groupBet.outTextNoDay', { day: dayLength })}
       </AppText>
       <View style={styles.gap4}>
         {group.endsAt ? (
@@ -384,24 +418,29 @@ const RESULT_LOOK = themed(() => ({
   refunded: { icon: 'arrow-undo', bg: colors.raised, fg: colors.text2 },
 }));
 
-/** How the last group ended. */
+/** How the last group ended. A test group gives no XP, so its texts do not mention it. */
 export function ResultCard({ t, group, isSettled = true }) {
   const kind = resultKind(group) ?? 'lost';
   const look = RESULT_LOOK[kind] ?? RESULT_LOOK.lost;
+  const fee = groupEntryFee(group);
+  const feeText = rub(fee);
+  const noXp = group.isTest ? 'NoXp' : '';
   let title = t('groupBet.lostTitle');
   let text = t('groupBet.lostText');
   // Until the server has settled the group, my_payout is the payout to come, not money on the balance.
   if (kind === 'won') {
     title = t('groupBet.wonTitle');
-    if (!isSettled) text = t('groupBet.wonPendingText', { amount: rub(group.myPayout || ENTRY_FEE) });
-    else if (group.myPayout <= ENTRY_FEE) text = t('groupBet.wonAllText', { amount: rub(group.myPayout || ENTRY_FEE) });
-    else text = t('groupBet.wonText', { amount: rub(group.myPayout) });
+    if (!isSettled) text = t(`groupBet.wonPendingText${noXp}`, { amount: rub(group.myPayout || fee) });
+    else if (group.myPayout <= fee) text = t(`groupBet.wonAllText${noXp}`, { amount: rub(group.myPayout || fee) });
+    else text = t(`groupBet.wonText${noXp}`, { amount: rub(group.myPayout) });
   } else if (kind === 'cancelled') {
     title = t('groupBet.cancelledTitle');
-    text = isSettled ? t('groupBet.cancelledText') : `${t('groupBet.cancelledShort')} ${t('groupBet.refundPendingText')}`;
+    text = isSettled
+      ? t('groupBet.cancelledText', { fee: feeText })
+      : `${t('groupBet.cancelledShort')} ${t('groupBet.refundPendingText', { fee: feeText })}`;
   } else if (kind === 'refunded') {
     title = t('groupBet.refundedTitle');
-    text = isSettled ? t('groupBet.refundedText') : t('groupBet.refundPendingText');
+    text = isSettled ? t('groupBet.refundedText', { fee: feeText }) : t('groupBet.refundPendingText', { fee: feeText });
   }
   return (
     <Card>
@@ -410,17 +449,20 @@ export function ResultCard({ t, group, isSettled = true }) {
           <Ionicons name={look.icon} size={18} color={look.fg} />
         </View>
         <View style={[styles.flex, styles.gap4]}>
-          <AppText variant="h3" accessibilityRole="header">
-            {title}
-          </AppText>
+          <View style={styles.headLeft}>
+            <AppText variant="h3" accessibilityRole="header" style={styles.flexShrink}>
+              {title}
+            </AppText>
+            {group.isTest ? <TestMark t={t} /> : null}
+          </View>
           <AppText variant="body" color={colors.text2} isNumeric>
             {text}
           </AppText>
         </View>
       </View>
-      {kind === 'won' && group.myPayout > ENTRY_FEE ? (
+      {kind === 'won' && group.myPayout > fee ? (
         <View style={styles.payout}>
-          <AppText variant="figure">{`+${rub(group.myPayout - ENTRY_FEE)}`}</AppText>
+          <AppText variant="figure">{`+${rub(group.myPayout - fee)}`}</AppText>
           <AppText variant="meta" color={colors.text2}>
             {t('groupBet.wonOnTop')}
           </AppText>
@@ -532,11 +574,12 @@ export function GroupHistoryList({ t, groups }) {
           let title = ended ? dateOf(t, ended) : g.inviteCode;
           let line = t('groupBet.pastLine', { code: g.inviteCode });
           if (isRunning) {
-            title = t('groupBet.dayOf', { n: currentGroupDay(g.startsAt, now).number });
+            title = t('groupBet.dayOf', { n: groupToday(g, now).number });
             line = t('groupBet.outLine', { code: g.inviteCode, date: g.endsAt ? dateOf(t, g.endsAt) : '—' });
           } else if (kind === 'won') {
             line = t('bet.payoutLine', { amount: rub(g.myPayout) });
           }
+          if (g.isTest) line = `${t('groupBet.testLabel')} · ${line}`;
           return (
             <View key={g.id} style={[styles.item, i > 0 && styles.rowBorder]}>
               <View style={[styles.flex, styles.gap2]}>
@@ -549,7 +592,7 @@ export function GroupHistoryList({ t, groups }) {
               </View>
               <View style={styles.itemRight}>
                 <AppText variant="bodyStrong" isNumeric>
-                  {rub(ENTRY_FEE)}
+                  {rub(groupEntryFee(g))}
                 </AppText>
                 <View style={styles.status}>
                   <View style={[styles.pastDot, { backgroundColor: look.dot }]} />
@@ -579,9 +622,9 @@ function SheetError({ text }) {
   );
 }
 
-/** Balance and the paying button, or a way to top up when 500 ₽ is not there. */
-function PayFooter({ t, balance, label, onConfirm, onTopUp, isBusy, errorText }) {
-  if (balance < ENTRY_FEE) {
+/** Balance and the paying button, or a way to top up when the fee is not there. */
+function PayFooter({ t, balance, fee = ENTRY_FEE, label, onConfirm, onTopUp, isBusy, errorText }) {
+  if (balance < fee) {
     return (
       <View style={styles.gap8}>
         <AppText variant="meta" color={colors.text2} isNumeric>
@@ -603,16 +646,38 @@ function PayFooter({ t, balance, label, onConfirm, onTopUp, isBusy, errorText })
   );
 }
 
-/** Opening a group: how long recruitment lasts, the name others see, the rules and the fee. */
-export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isBusy, errorText, onEdit, onCreate, onTopUp }) {
-  const [hours, setHours] = useState(DEFAULT_JOIN_HOURS);
+/**
+ * Opening a group: how long recruitment lasts, the name others see, the rules and the fee.
+ * `choices`: the recruitment options (createChoices); TEST_JOIN_HOURS is a test group, offered to
+ * admins only, with its own note instead of the rules. `initialHours`: the option chosen on open.
+ */
+export function CreateGroupSheet({
+  t,
+  isOpen,
+  onClose,
+  choices = [3, 4],
+  initialHours = DEFAULT_JOIN_HOURS,
+  balance,
+  defaultName,
+  isBusy,
+  errorText,
+  onEdit,
+  onCreate,
+  onTopUp,
+}) {
+  const choicesKey = choices.join(',');
+  const pick = (h) => (choices.includes(h) ? h : choices[0] ?? DEFAULT_JOIN_HOURS);
+  const [hours, setHours] = useState(() => pick(initialHours));
   const [name, setName] = useState(defaultName ?? '');
   const now = useNow(30 * 1000, isOpen);
   useEffect(() => {
     if (!isOpen) return;
-    setHours(DEFAULT_JOIN_HOURS);
+    setHours(pick(initialHours));
     setName(defaultName ?? '');
-  }, [isOpen, defaultName]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when opened; choices by their key
+  }, [isOpen, defaultName, initialHours, choicesKey]);
+  const isTest = hours === TEST_JOIN_HOURS;
+  const fee = isTest ? TEST_GROUP.entryFee : ENTRY_FEE;
   return (
     <Sheet isOpen={isOpen} onClose={onClose} title={t('groupBet.createTitle')} closeLabel={t('common.close')}>
       <View style={styles.field}>
@@ -624,11 +689,15 @@ export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isB
             setHours(Number(id));
             onEdit?.();
           }}
-          options={JOIN_HOURS_OPTIONS.map((h) => ({
-            id: String(h),
-            label: t('groupBet.hoursOption', { count: h }),
-            hint: t('groupBet.hoursHint', { time: clockTime(now + h * HOUR_MS) }),
-          }))}
+          options={choices.map((h) =>
+            h === TEST_JOIN_HOURS
+              ? { id: String(h), label: t('groupBet.testOption'), hint: t('groupBet.testOptionHint') }
+              : {
+                  id: String(h),
+                  label: t('groupBet.hoursOption', { count: h }),
+                  hint: t('groupBet.hoursHint', { time: clockTime(now + h * HOUR_MS) }),
+                }
+          )}
         />
       </View>
       <TextField
@@ -642,11 +711,21 @@ export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isB
         maxLength={NAME_MAX}
         autoCapitalize="words"
       />
-      <RuleLines lines={t.list('groupBet.sheetRules')} />
+      {isTest ? (
+        <View style={styles.testNote} accessibilityLiveRegion="polite">
+          <Ionicons name="flask-outline" size={18} color={colors.text2} style={styles.noteIcon} />
+          <AppText variant="body" color={colors.text2} style={styles.flex}>
+            {t('groupBet.testNote')}
+          </AppText>
+        </View>
+      ) : (
+        <RuleLines lines={t.list('groupBet.sheetRules')} />
+      )}
       <PayFooter
         t={t}
         balance={balance}
-        label={t('groupBet.createConfirm')}
+        fee={fee}
+        label={t('groupBet.createConfirm', { fee: rub(fee) })}
         onConfirm={() => onCreate({ joinHours: hours, name: name.trim() })}
         onTopUp={onTopUp}
         isBusy={isBusy}
@@ -702,13 +781,65 @@ export function JoinGroupSheet({ t, target, onClose, balance, defaultName, isBus
       <PayFooter
         t={t}
         balance={balance}
-        label={t('groupBet.joinConfirm')}
+        label={t('groupBet.joinConfirm', { fee: rub(ENTRY_FEE) })}
         onConfirm={() => onJoin({ code: target?.code ?? '', name: name.trim() })}
         onTopUp={onTopUp}
         isBusy={isBusy}
         errorText={errorText}
       />
     </Sheet>
+  );
+}
+
+/**
+ * Another group I play in, under the main one (a regular group next to a test one, or the other
+ * way round): its state in one line and a way to make it the main group.
+ */
+export function OtherGroupCard({ t, group, onOpen }) {
+  const now = useNow(10 * 1000);
+  const phase = groupPhase(group, now);
+  let line;
+  if (phase === 'recruiting') {
+    line = t('groupBet.otherRecruiting', { count: group.participants, max: group.maxParticipants, time: formatDuration(t, group.closesAt - now) });
+  } else if (phase === 'running') {
+    const day = groupToday(group, now);
+    line = t('groupBet.otherRunning', { n: day.number, sets: group.myDays[day.index] ?? 0, time: formatDuration(t, day.msLeft) });
+  } else {
+    line = t(phase === 'finishing' ? 'groupBet.finishing' : 'groupBet.closing');
+  }
+  return (
+    <Card>
+      <View style={styles.otherRow}>
+        <View style={[styles.flex, styles.gap4]}>
+          <AppText variant="h3">{t(group.isTest ? 'groupBet.otherTestTitle' : 'groupBet.otherRegularTitle')}</AppText>
+          <AppText variant="meta" color={colors.text2} isNumeric>
+            {line}
+          </AppText>
+        </View>
+        <Button
+          label={t('groupBet.otherOpen')}
+          variant="soft"
+          onPress={onOpen}
+          accessibilityHint={t('groupBet.otherOpenHint')}
+          style={styles.rowButton}
+        />
+      </View>
+    </Card>
+  );
+}
+
+/** For an admin who plays in a regular group: the way to open a test group next to it. */
+export function TestGroupCard({ t, onCreate }) {
+  return (
+    <Card>
+      <View style={styles.gap4}>
+        <AppText variant="h3">{t('groupBet.testCardTitle')}</AppText>
+        <AppText variant="body" color={colors.text2}>
+          {t('groupBet.testCardText')}
+        </AppText>
+      </View>
+      <Button label={t('groupBet.testCardCreate')} icon="flask-outline" variant="soft" onPress={onCreate} />
+    </Card>
   );
 }
 
@@ -726,6 +857,11 @@ const styles = createStyles(() => ({
   ruleMark: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text2, marginTop: 9 },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   noteIcon: { marginTop: 1 },
+  headLeft: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
+  testMark: { paddingHorizontal: space.sm, paddingVertical: 1, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line },
+  testMarkTicket: { borderColor: colors.ticketLine },
+  testNote: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.raised },
+  otherRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   sheetError: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.redSoft },
   ticket: { borderRadius: radius.lg, backgroundColor: colors.amber, overflow: 'hidden' },
   ticketTop: { paddingTop: space.xl, paddingHorizontal: space.xl, paddingBottom: space.lg, gap: space.lg },

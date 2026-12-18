@@ -24,7 +24,7 @@ export function MainShell() {
   const [betTab, setBetTab] = useState('weekly'); // kept here: the camera and top-up replace the Bet screen
   const [invite, setInvite] = useState(null); // {code, isInvalid, seq}: an invite link for the Groups tab
   const [overlay, setOverlay] = useState(null); // 'topup' | 'security' | 'coach' | null
-  const [coachSet, setCoachSet] = useState(null); // {exerciseKey, target, unit, setNumber, source} for 'coach'
+  const [coachSet, setCoachSet] = useState(null); // {exerciseKey, target, unit, setNumber, source, groupId?} for 'coach'
   const [isEditorOpen, setEditorOpen] = useState(false);
 
   const { refreshProfile } = useData();

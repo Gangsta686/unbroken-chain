@@ -23,21 +23,26 @@ function loadCoachScreen() {
 /**
  * Where the set is saved: the weekly bet (log_challenge_set) or the group bet (log_group_set).
  * Both hooks always run; the one named by `source` gives today's sets and the save function.
+ * A group set goes to the group the camera was opened for (`groupId`), even if another group
+ * becomes the main one on the tab meanwhile.
  */
-function useSetLog(source) {
+function useSetLog(source, groupId) {
   const bet = useBet();
   const group = useGroupBet();
-  if (source === 'group') return { canLog: group.canLogSets, todaySets: group.todaySets, setTodaySets: group.setTodaySets };
+  if (source === 'group') {
+    const task = group.taskFor(groupId ?? group.mine?.id ?? null);
+    return { canLog: task.canLog, todaySets: task.todaySets, setTodaySets: task.setTodaySets };
+  }
   return { canLog: Boolean(bet.me), todaySets: bet.todaySets, setTodaySets: bet.setTodaySets };
 }
 
 /**
  * @param {{exerciseKey: string, target: number, unit: 'reps'|'seconds', setNumber: number,
- *   source?: 'weekly'|'group', onClose: () => void}} props
+ *   source?: 'weekly'|'group', groupId?: string, onClose: () => void}} props
  */
-export function CoachGate({ exerciseKey, target, unit, setNumber, source = 'weekly', onClose }) {
+export function CoachGate({ exerciseKey, target, unit, setNumber, source = 'weekly', groupId, onClose }) {
   const { t } = useSession();
-  const log = useSetLog(source);
+  const log = useSetLog(source, groupId);
   const CoachScreen = useMemo(loadCoachScreen, []);
   const logRef = useRef(log);
   logRef.current = log;

@@ -5,18 +5,26 @@
 // Times: the server sends its clock (server_now) with my groups. The difference to the phone's
 // clock is measured on every read, and all group times are moved to the phone's clock, so every
 // countdown and the day of the bet match the server even when the phone's clock is off.
+//
+// Test groups (admins only) do not count against the one-group rule: a person may play in a
+// regular and a test group at once. One of them is the main group on the tab (`mine`: the one the
+// person picked, else the test group); sets are always saved for a named group, never "the current
+// one", so a group that changes under the camera cannot get someone else's set.
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import * as api from '../../lib/api';
-import { SETS_PER_DAY } from '../../lib/challengeUtils';
+import { ENTRY_FEE, SETS_PER_DAY } from '../../lib/challengeUtils';
 import {
+  TEST_GROUP,
+  TEST_JOIN_HOURS,
   activeGroup,
-  currentGroupDay,
+  activeGroups,
   groupErrorCode,
   groupNotice,
   groupPhase,
+  groupToday,
   groupsToSync,
   isGroupSettled,
   latestResult,
@@ -59,24 +67,27 @@ const NOTIFY_DEBOUNCE_MS = 800;
 // The permission question comes after the sheet has closed.
 const PERMISSION_DELAY_MS = 500;
 
-/** Group texts first (they differ from the weekly bet's), then the app's usual messages. */
-export function groupMessageFor(t, error) {
+/**
+ * Group texts first (they differ from the weekly bet's), then the app's usual messages.
+ * `fee`: the entry fee the message is about (a test group's is 10 ₽).
+ */
+export function groupMessageFor(t, error, fee = ENTRY_FEE) {
   const code = groupErrorCode(error) ?? error?.code;
   const key = `groupBet.errors.${code}`;
-  const text = t(key);
+  const text = t(key, { fee: rub(fee) });
   return text === key ? messageFor(t, error) : text;
 }
 
-/** The toast for a groupNotice: money is "paid" only once the server has settled it. */
-function noticeToast(t, notice) {
+/** The toast for a groupNotice: money is "paid" only once the server has settled it. A test group gives no XP. */
+function noticeToast(t, notice, group) {
   if (notice.kind === 'started') return { kind: 'success', text: t('groupBet.startedToast') };
   if (notice.kind === 'cancelled') {
-    return { kind: 'info', text: t(notice.settled ? 'groupBet.cancelledToast' : 'groupBet.cancelledPendingToast') };
+    return { kind: 'info', text: t(notice.settled ? 'groupBet.cancelledToast' : 'groupBet.cancelledPendingToast', { fee: rub(notice.amount) }) };
   }
   if (notice.kind === 'won') {
     const amount = rub(notice.amount);
     return notice.settled
-      ? { kind: 'success', text: t('groupBet.wonToast', { amount }), isWin: true }
+      ? { kind: 'success', text: t(group?.isTest ? 'groupBet.wonToastNoXp' : 'groupBet.wonToast', { amount }), isWin: true }
       : { kind: 'success', text: t('groupBet.wonPendingToast', { amount }) };
   }
   return { kind: 'info', text: t('groupBet.lostToast') };
@@ -89,6 +100,13 @@ const withDay = (group, index, sets) => {
 };
 
 const clampSets = (value) => Math.max(0, Math.min(SETS_PER_DAY, Math.floor(Number(value) || 0)));
+
+/** Today of a running group and whether its sets can be logged now (I am in, the day is on). */
+function taskState(group, now) {
+  const today = group?.status === 'running' ? groupToday(group, now) : null;
+  const canLog = Boolean(today && myEffectiveStatus(group, now) === 'active' && groupPhase(group, now) === 'running');
+  return { today, canLog, todaySets: today ? group.myDays[today.index] ?? 0 : 0 };
+}
 
 export function GroupBetProvider({ children }) {
   const { user, t } = useSession();
@@ -106,15 +124,19 @@ export function GroupBetProvider({ children }) {
   const [clock, setClock] = useState(() => Date.now());
   const [loadError, setLoadError] = useState(null);
   const [permissionTick, setPermissionTick] = useState(0);
+  const [isAdmin, setAdmin] = useState(false);
+  const [selectedId, setSelectedId] = useState(null); // the main group the person picked (null: the default)
+  const selectedRef = useRef(null);
+  const groupsRef = useRef(groups);
+  const wantedMembers = useRef(null); // the group whose board was asked for last
   const loadingRef = useRef(null);
   const againRef = useRef(null); // null | 'mine' | 'all': another read asked for while one runs
   const knownRef = useRef(null); // my groups as of the last notices (null before the first read)
   const lastSyncAt = useRef(new Map());
   const settledIds = useRef(new Set());
   const offsetRef = useRef(0); // server clock minus phone clock, ms
-  const setsInFlight = useRef(null);
-  const queuedSets = useRef(null);
-  const markRef = useRef(null); // {groupId, dayIndex} of the last set tapped
+  const flights = useRef(new Map()); // groupId -> {queued, promise}: a set request on its way, per group
+  const marks = useRef(new Map()); // groupId -> dayIndex of the last set tapped in that group
   const markSeq = useRef(0); // grows with every set tap and every answer to one
   const hiddenRef = useRef(isHidden);
   const pendingToasts = useRef([]);
@@ -123,6 +145,9 @@ export function GroupBetProvider({ children }) {
   useEffect(() => {
     tRef.current = t;
   }, [t]);
+  useEffect(() => {
+    groupsRef.current = groups;
+  }, [groups]);
 
   const reportGroupError = useCallback(
     (error) => {
@@ -180,22 +205,25 @@ export function GroupBetProvider({ children }) {
 
   // A set tapped while a read was on its way is newer than what the read brought: keep it.
   const keepMarks = useCallback((list, prev, seqAtStart) => {
-    const mark = markRef.current;
-    if (!mark || (!setsInFlight.current && markSeq.current === seqAtStart)) return list;
-    const local = prev.find((g) => g.id === mark.groupId);
-    if (!local) return list;
-    const sets = local.myDays[mark.dayIndex];
-    return list.map((g) => (g.id === mark.groupId && g.status === 'running' ? withDay(g, mark.dayIndex, sets) : g));
+    if (marks.current.size === 0 || (flights.current.size === 0 && markSeq.current === seqAtStart)) return list;
+    return list.map((g) => {
+      const dayIndex = marks.current.get(g.id);
+      if (dayIndex === undefined || g.status !== 'running') return g;
+      const local = prev.find((p) => p.id === g.id);
+      return local ? withDay(g, dayIndex, local.myDays[dayIndex]) : g;
+    });
   }, []);
 
+  // The board of one group at a time: an answer for a group no longer on screen is dropped.
   const loadMembers = useCallback(async (groupId) => {
+    wantedMembers.current = groupId ?? null;
     if (!groupId) {
       setMembers({ groupId: null, list: [] });
       return;
     }
     try {
       const list = await api.fetchGroupBetMembers(supabase, groupId);
-      setMembers({ groupId, list: sortMembers(list) });
+      if (wantedMembers.current === groupId) setMembers({ groupId, list: sortMembers(list) });
     } catch {
       // the board stays as it was until the next reload
     }
@@ -251,9 +279,9 @@ export function GroupBetProvider({ children }) {
           if (openList) setOpen(toPhoneClock(openList));
           setClock(Date.now());
           setStatus('ready');
-          // The board on screen: my active group, else the group I am out of, else the last result.
+          // The board on screen: my main group, else the group I am out of, else the last result.
           const at = Date.now();
-          const focus = activeGroup(list, at) ?? outGroups(list, at)[0] ?? latestResult(list, at);
+          const focus = activeGroup(list, at, selectedRef.current) ?? outGroups(list, at)[0] ?? latestResult(list, at);
           const boardRead = loadMembers(focus?.id ?? null);
 
           let latest = list;
@@ -274,7 +302,7 @@ export function GroupBetProvider({ children }) {
             for (const g of latest) {
               const notice = groupNotice(known.get(g.id), g, settledIds.current);
               if (notice) {
-                notify(noticeToast(tRef.current, notice));
+                notify(noticeToast(tRef.current, notice, g));
                 if (notice.kind !== 'started') hasNews = true;
               }
             }
@@ -320,17 +348,33 @@ export function GroupBetProvider({ children }) {
   }, [userId, toPhoneClock]);
 
   useEffect(() => {
+    selectedRef.current = null;
+    setSelectedId(null);
     if (!userId) {
       setGroups([]);
       setOpen([]);
       setMembers({ groupId: null, list: [] });
       setStatus('idle');
+      setAdmin(false);
       knownRef.current = null;
       pendingToasts.current = [];
       return;
     }
     load('all');
   }, [userId, load]);
+
+  // Admins may open test groups. Asked once per sign-in; an error means "not an admin".
+  useEffect(() => {
+    if (!userId) return undefined;
+    let isCurrent = true;
+    api
+      .fetchIsAdmin(supabase, userId)
+      .then((value) => isCurrent && setAdmin(value))
+      .catch(() => isCurrent && setAdmin(false));
+    return () => {
+      isCurrent = false;
+    };
+  }, [userId]);
 
   // Coming back to the app: the group may have started, ended or moved to the next day.
   useEffect(() => {
@@ -347,15 +391,27 @@ export function GroupBetProvider({ children }) {
     };
   }, [load, showPending]);
 
-  // My active group is the main one; a running group I am out of and decided groups come below.
-  const mine = useMemo(() => activeGroup(groups, clock), [groups, clock]);
+  // The groups I play in (a test group first); the main one is the one picked, else the first.
+  // A running group I am out of and decided groups come below.
+  const actives = useMemo(() => activeGroups(groups, clock), [groups, clock]);
+  const mine = useMemo(() => actives.find((g) => g.id === selectedId) ?? actives[0] ?? null, [actives, selectedId]);
   const left = useMemo(() => outGroups(groups, clock), [groups, clock]);
 
-  // Re-read at the next boundary: my group's recruitment closing, a new day, the end of the bet,
-  // or the end of a bet I am out of (its result and payout to the others).
+  /** Shows another group I play in as the main one (with its board). */
+  const selectGroup = useCallback(
+    (groupId) => {
+      selectedRef.current = groupId ?? null;
+      setSelectedId(groupId ?? null);
+      if (groupId) loadMembers(groupId);
+    },
+    [loadMembers]
+  );
+
+  // Re-read at the next boundary: recruitment closing, a new day or the end of a bet in any group I
+  // play in, or the end of a bet I am out of (its result and payout to the others).
   useEffect(() => {
     const now = Date.now();
-    const watched = [...(mine ? [{ g: mine, isOut: false }] : []), ...left.map((g) => ({ g, isOut: true }))];
+    const watched = [...actives.map((g) => ({ g, isOut: false })), ...left.map((g) => ({ g, isOut: true }))];
     if (watched.length === 0) return undefined;
     // A group past its time is waiting for the server: ask again soon. Otherwise wake at the nearest boundary.
     const isOverdue = watched.some(({ g }) => needsSync(g, now));
@@ -366,7 +422,7 @@ export function GroupBetProvider({ children }) {
       load('mine');
     }, wait);
     return () => clearTimeout(id);
-  }, [mine, left, clock, load]);
+  }, [actives, left, clock, load]);
 
   // ---- Local notifications: recruitment closing, 3 hours left in a day, the end of the bet ----
 
@@ -398,15 +454,23 @@ export function GroupBetProvider({ children }) {
   // ---- Create and join: errors go back to the sheet (a toast would be hidden under it) ----
 
   const failure = useCallback(
-    (error) => {
+    (error, fee = ENTRY_FEE) => {
       haptic.error();
       const code = groupErrorCode(error) ?? error?.code ?? null;
       if (code === 'insufficient_balance') refreshProfile();
-      return { ok: false, code, message: groupMessageFor(tRef.current, error) };
+      return { ok: false, code, message: groupMessageFor(tRef.current, error, fee) };
     },
     [refreshProfile]
   );
 
+  // A new group becomes the main one on the tab (also next to a group of the other kind).
+  const showNew = useCallback((groupId) => {
+    if (!groupId) return;
+    selectedRef.current = groupId;
+    setSelectedId(groupId);
+  }, []);
+
+  // joinHours TEST_JOIN_HOURS opens a test group (the server lets only admins do it).
   const create = useCallback(
     async ({ joinHours, name }) => {
       setBusy(true);
@@ -415,16 +479,17 @@ export function GroupBetProvider({ children }) {
         if (res.newBalance !== null) applyProfilePatch({ balance: res.newBalance });
         haptic.success();
         showToast('success', tRef.current('groupBet.created', { code: res.inviteCode ?? '' }));
+        showNew(res.groupId);
         await load('all');
         askNotifications();
         return { ok: true };
       } catch (error) {
-        return failure(error);
+        return failure(error, joinHours === TEST_JOIN_HOURS ? TEST_GROUP.entryFee : ENTRY_FEE);
       } finally {
         setBusy(false);
       }
     },
-    [applyProfilePatch, showToast, load, failure, askNotifications]
+    [applyProfilePatch, showToast, showNew, load, failure, askNotifications]
   );
 
   const join = useCallback(
@@ -435,6 +500,7 @@ export function GroupBetProvider({ children }) {
         if (res.newBalance !== null) applyProfilePatch({ balance: res.newBalance });
         haptic.success();
         showToast('success', tRef.current('groupBet.joined'));
+        showNew(res.groupId);
         await load('all');
         askNotifications();
         return { ok: true };
@@ -447,62 +513,68 @@ export function GroupBetProvider({ children }) {
         setBusy(false);
       }
     },
-    [applyProfilePatch, showToast, load, failure, askNotifications]
+    [applyProfilePatch, showToast, showNew, load, failure, askNotifications]
   );
 
   // ---- Today's sets ----
 
-  const today = useMemo(() => (mine?.status === 'running' ? currentGroupDay(mine.startsAt, clock) : null), [mine, clock]);
-  const todaySets = mine && today ? mine.myDays[today.index] ?? 0 : 0;
+  const mineTask = useMemo(() => taskState(mine, clock), [mine, clock]);
+  const { today, todaySets, canLog: canLogSets } = mineTask;
   const myStatus = useMemo(() => (mine ? myEffectiveStatus(mine, clock) : null), [mine, clock]);
-  const canLogSets = Boolean(mine && today && myStatus === 'active' && groupPhase(mine, clock) === 'running');
 
   // As in the weekly bet: a tap is shown at once; while a request is on its way the newest value
   // is queued and sent right after. The server counts at most one more set per call, so a rise is
   // sent one set at a time. Resolves once the server has answered: {ok: true, saved} or
   // {ok: false, error}; a call queued behind a request gets that request's outcome.
+  // Always for a named group (`groupId`), with its own queue: two groups never mix their sets.
   const setTodaySets = useCallback(
-    async (sets) => {
-      if (!mine || !today) return { ok: false, error: null };
-      const groupId = mine.id;
-      const dayIndex = today.index;
+    async (sets, groupId) => {
+      const group = groupsRef.current.find((g) => g.id === groupId) ?? null;
+      const { today: day, canLog } = taskState(group, Date.now());
+      if (!group || !day || !canLog) return { ok: false, error: null };
+      const dayIndex = day.index;
       const target = clampSets(sets);
-      markRef.current = { groupId, dayIndex };
+      marks.current.set(groupId, dayIndex);
       markSeq.current += 1;
       setGroups((list) => list.map((g) => (g.id === groupId ? withDay(g, dayIndex, target) : g)));
       haptic.light();
-      queuedSets.current = target;
-      if (setsInFlight.current) return setsInFlight.current;
-      const before = clampSets(mine.myDays[dayIndex]);
+      const waiting = flights.current.get(groupId);
+      if (waiting) {
+        waiting.queued = target;
+        return waiting.promise;
+      }
+      const flight = { queued: target, promise: null };
+      const before = clampSets(group.myDays[dayIndex]);
       const wasDone = before >= SETS_PER_DAY;
       const send = async () => {
         let confirmed = before;
         try {
           let saved = null;
-          while (queuedSets.current !== null) {
-            const goal = queuedSets.current;
+          while (flight.queued !== null) {
+            const goal = flight.queued;
             const value = nextSetsStep(goal, confirmed);
-            if (value === goal) queuedSets.current = null;
+            if (value === goal) flight.queued = null;
             // eslint-disable-next-line no-await-in-loop -- one step after another, the server allows +1 per call
             saved = await api.logGroupSets(supabase, { groupId, sets: value });
             const done = saved ? clampSets(saved.sets_done) : value;
             confirmed = done;
             // The server kept another number (a new day began, or it refused the step): stop here.
-            if (done !== value) queuedSets.current = null;
+            if (done !== value) flight.queued = null;
           }
           markSeq.current += 1;
           if (saved) {
             const index = Number.isInteger(saved.day_index) ? saved.day_index : dayIndex;
             setGroups((list) => list.map((g) => (g.id === groupId ? withDay(g, index, confirmed) : g)));
           }
-          if (Boolean(saved?.completed) !== wasDone) loadMembers(groupId);
+          // The board shows one group: re-read it only if it is this group's.
+          if (Boolean(saved?.completed) !== wasDone && wantedMembers.current === groupId) loadMembers(groupId);
           if (saved?.completed && !wasDone) {
             haptic.success();
             showToast('success', tRef.current('groupBet.dayDone'));
           }
           return { ok: true, saved };
         } catch (error) {
-          queuedSets.current = null;
+          flight.queued = null;
           markSeq.current += 1;
           // Back to what the server has (steps that went through stay).
           setGroups((list) => list.map((g) => (g.id === groupId ? withDay(g, dayIndex, confirmed) : g)));
@@ -511,15 +583,24 @@ export function GroupBetProvider({ children }) {
           if (code === 'participant_out' || code === 'group_not_running' || code === 'not_a_member') load('mine');
           return { ok: false, error };
         } finally {
-          setsInFlight.current = null;
+          flights.current.delete(groupId);
         }
       };
       // Started on the next microtask, so the request is registered before it can finish.
-      const flight = Promise.resolve().then(send);
-      setsInFlight.current = flight;
-      return flight;
+      flight.promise = Promise.resolve().then(send);
+      flights.current.set(groupId, flight);
+      return flight.promise;
     },
-    [mine, today, showToast, reportGroupError, loadMembers, load]
+    [showToast, reportGroupError, loadMembers, load]
+  );
+
+  /** Today's task of one group (the camera saves into the group it was opened for). */
+  const taskFor = useCallback(
+    (groupId) => {
+      const group = groups.find((g) => g.id === groupId) ?? null;
+      return { group, ...taskState(group, clock), setTodaySets: (sets) => setTodaySets(sets, groupId) };
+    },
+    [groups, clock, setTodaySets]
   );
 
   const isSettled = useCallback((group) => isGroupSettled(group, settledIds.current), []);
@@ -537,12 +618,18 @@ export function GroupBetProvider({ children }) {
       busy,
       clock,
       groups,
+      isAdmin,
+      actives,
       mine,
+      // Other groups I play in (a regular one next to a test one), shown under the main group.
+      others: actives.filter((g) => g.id !== mine?.id),
+      selectGroup,
       phase: mine ? groupPhase(mine, clock) : null,
       myStatus,
       today,
       todaySets,
       canLogSets,
+      taskFor,
       outGroup: mine ? null : out,
       result,
       history,
@@ -556,8 +643,8 @@ export function GroupBetProvider({ children }) {
       join,
       setTodaySets,
     };
-  }, [status, loadError, t, busy, clock, groups, mine, left, myStatus, today, todaySets, canLogSets, isSettled, open, members,
-    reloadAll, reloadMine, reloadOpen, create, join, setTodaySets]);
+  }, [status, loadError, t, busy, clock, groups, isAdmin, actives, mine, selectGroup, left, myStatus, today, todaySets, canLogSets,
+    taskFor, isSettled, open, members, reloadAll, reloadMine, reloadOpen, create, join, setTodaySets]);
 
   return <GroupBetContext.Provider value={value}>{children}</GroupBetContext.Provider>;
 }

@@ -378,3 +378,112 @@ test('relativeDay says today, tomorrow or later in the local calendar', () => {
   assert.equal(g.relativeDay(new Date(2026, 11, 20, 1, 45).getTime(), now), 'later');
   assert.equal(g.relativeDay(new Date(2027, 0, 1, 9, 0).getTime(), new Date(2026, 11, 31, 22, 0).getTime()), 'tomorrow');
 });
+
+// ---- test groups (admin only): a "day" of 5 minutes, a 10 ₽ fee ----
+
+const M = 60 * 1000;
+/** A test group as get_my_group_bets sends it: 300-second days, 10 ₽, 7 days = 35 minutes. */
+const testGroup = (over = {}) =>
+  group({
+    group_id: 't-1',
+    invite_code: 'T3ST42',
+    is_test: true,
+    day_seconds: 300,
+    entry_fee: 10,
+    closes_at: new Date(START).toISOString(),
+    starts_at: new Date(START).toISOString(),
+    ends_at: new Date(START + 35 * M).toISOString(),
+    my_days: [3, 0, 0, 0, 0, 0, 0],
+    ...over,
+  });
+
+test('mapMyGroupRow reads is_test, day_seconds and entry_fee; without them a regular group', () => {
+  const t = testGroup();
+  assert.equal(t.isTest, true);
+  assert.equal(t.dayMs, 5 * M);
+  assert.equal(t.entryFee, 10);
+  const plain = group();
+  assert.equal(plain.isTest, false);
+  assert.equal(plain.dayMs, 24 * H);
+  assert.equal(plain.entryFee, 500);
+  // Broken values fall back to a regular day and fee; a day is never 0.
+  const odd = group({ day_seconds: 0, entry_fee: null });
+  assert.equal(odd.dayMs, 24 * H);
+  assert.equal(odd.entryFee, 500);
+  assert.equal(g.groupDayMs(null), 24 * H);
+  assert.equal(g.groupEntryFee(undefined), 500);
+});
+
+test('day of a test group: 5-minute days counted from the start, 7 of them in 35 minutes', () => {
+  const t = testGroup();
+  assert.equal(g.groupDayIndex(t.startsAt, START + 4 * M + 59 * 1000, t.dayMs), 0);
+  assert.equal(g.groupDayIndex(t.startsAt, START + 5 * M, t.dayMs), 1);
+  const day3 = g.groupToday(t, START + 12 * M);
+  assert.deepEqual(day3, { index: 2, number: 3, endsAt: START + 15 * M, msLeft: 3 * M });
+  assert.equal(g.groupToday(t, START + 40 * M).number, 7);
+  // A regular group at the same moment is still on day 1.
+  assert.equal(g.groupToday(group(), START + 12 * M).number, 1);
+  // The end of the bet and its phases follow the group's day.
+  assert.equal(g.groupPhase(t, START + 34 * M), 'running');
+  assert.equal(g.groupPhase(t, START + 35 * M), 'finishing');
+  assert.equal(g.groupPhase(testGroup({ ends_at: null }), START + 35 * M), 'finishing');
+  assert.equal(g.nextBoundary(t, START + 12 * M), START + 15 * M);
+});
+
+test('a test group: a missed 5-minute day means out, the next day is not yet a miss', () => {
+  const t = testGroup({ my_days: [3, 1, 0, 0, 0, 0, 0] });
+  assert.equal(g.myEffectiveStatus(t, START + 9 * M), 'active'); // day 2 still on
+  assert.equal(g.myEffectiveStatus(t, START + 10 * M), 'out'); // day 2 is over with 1 set
+  assert.equal(g.myEffectiveStatus(group({ my_days: [3, 1, 0, 0, 0, 0, 0] }), START + 10 * M), 'active');
+});
+
+test('pool and payout estimate use the group fee: 10 ₽ in a test group', () => {
+  assert.equal(g.groupPool(4, 10), 40);
+  assert.equal(g.estimatedPayout(4, 4, 10), 10); // everyone finishes: the fee comes back
+  assert.equal(g.estimatedPayout(4, 3, 10), 13); // whole rubles
+  assert.equal(g.estimatedPayout(3, 0, 10), 10);
+  assert.equal(g.estimatedPayout(5, 4), 625); // a regular group as before
+  const recruiting = testGroup({ status: 'recruiting', my_settled: false });
+  assert.deepEqual(g.groupNotice(recruiting, testGroup({ status: 'cancelled', my_status: 'refunded', my_settled: false })), {
+    kind: 'cancelled',
+    settled: false,
+    amount: 10,
+  });
+  assert.equal(g.groupNotice(recruiting, testGroup({ status: 'finished', my_status: 'won', my_payout: 0, my_settled: true })).amount, 10);
+});
+
+test('a regular and a test group at once: the test group is the main one unless the other is picked', () => {
+  const now = START + 12 * M;
+  const regular = group({ group_id: 'r', created_at: new Date(now - M).toISOString() });
+  const test1 = testGroup({ created_at: new Date(now - 30 * M).toISOString(), my_days: [3, 3, 0, 0, 0, 0, 0] });
+  assert.deepEqual(g.activeGroups([regular, test1], now).map((x) => x.id), ['t-1', 'r']);
+  assert.equal(g.activeGroup([regular, test1], now).id, 't-1');
+  assert.equal(g.activeGroup([regular, test1], now, 'r').id, 'r');
+  // A pick that is no longer played falls back to the first one.
+  assert.equal(g.activeGroup([regular, test1], now, 'gone').id, 't-1');
+  const testOut = testGroup({ my_days: [3, 0, 0, 0, 0, 0, 0] });
+  assert.equal(g.activeGroup([regular, testOut], START + 11 * M, 't-1').id, 'r');
+});
+
+test('the test option of the create sheet is for admins only, and only without a test group', () => {
+  assert.deepEqual(g.createChoices({ isAdmin: false }), [3, 4]);
+  assert.deepEqual(g.createChoices(), [3, 4]);
+  assert.deepEqual(g.createChoices({ isAdmin: true }), [3, 4, g.TEST_JOIN_HOURS]);
+  assert.equal(g.TEST_JOIN_HOURS, 0);
+  // In a regular group: an admin can still open a test group, others nothing.
+  assert.deepEqual(g.createChoices({ isAdmin: true, canRegular: false }), [0]);
+  assert.deepEqual(g.createChoices({ isAdmin: false, canRegular: false }), []);
+  // In a test group: only a regular group.
+  assert.deepEqual(g.createChoices({ isAdmin: true, canTest: false }), [3, 4]);
+});
+
+test('formatDayLength: "24 часа" for a regular day, "5 минут" for a test one', () => {
+  const ru = createTranslator('ru');
+  const en = createTranslator('en');
+  assert.equal(g.formatDayLength(ru, 24 * H), '24 часа');
+  assert.equal(g.formatDayLength(ru, 5 * M), '5 минут');
+  assert.equal(g.formatDayLength(ru, M), '1 минуту');
+  assert.equal(g.formatDayLength(en, 24 * H), '24 hours');
+  assert.equal(g.formatDayLength(en, 5 * M), '5 minutes');
+  assert.equal(ru('groupBet.missWarning', { day: g.formatDayLength(ru, 5 * M) }).startsWith('День пари длится 5 минут'), true);
+});

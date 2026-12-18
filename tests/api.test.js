@@ -174,3 +174,24 @@ test('group bet errors keep their own codes', async () => {
     await assert.rejects(api.joinGroupBet(client, { code: 'X', name: 'Y' }), (err) => err.code === code);
   }
 });
+
+test('fetchIsAdmin asks is_admin(uid) for the user; anything but true is "no"', async () => {
+  const client = fakeClient([
+    { data: true, error: null },
+    { data: false, error: null },
+    { data: null, error: null },
+    { data: null, error: { message: 'permission denied for function is_admin' } },
+  ]);
+  assert.equal(await api.fetchIsAdmin(client, 'u1'), true);
+  assert.deepEqual(client.calls[0], { rpc: 'is_admin', params: { uid: 'u1' } });
+  assert.equal(await api.fetchIsAdmin(client, 'u1'), false);
+  assert.equal(await api.fetchIsAdmin(client, 'u1'), false);
+  await assert.rejects(api.fetchIsAdmin(client, 'u1')); // the app treats an error as "not an admin"
+});
+
+test('createGroupBet with 0 hours asks for a test group', async () => {
+  const client = fakeClient([{ data: [{ group_id: 't1', invite_code: 'T3ST42', closes_at: '2026-12-18T10:02:00Z', new_balance: 990 }], error: null }]);
+  const res = await api.createGroupBet(client, { joinHours: 0, name: '' });
+  assert.deepEqual(client.calls[0], { rpc: 'create_group_bet', params: { p_join_hours: 0, p_display_name: '' } });
+  assert.equal(res.newBalance, 990);
+});
