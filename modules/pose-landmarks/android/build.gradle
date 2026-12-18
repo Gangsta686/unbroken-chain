@@ -1,0 +1,29 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.poselandmarks'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.poselandmarks"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+  sourceSets {
+    main {
+      // One copy of the model for Android and iOS lives in ../assets.
+      assets.srcDir '../assets'
+    }
+  }
+}
+
+dependencies {
+  // VisionCameraProxy exposes the React context; expo-modules-core keeps react-android internal.
+  implementation 'com.facebook.react:react-android'
+  implementation project(':react-native-vision-camera')
+  // Pinned, not a dynamic version: 0.10.x still supports minSdk 24 (MediaPipe 1.x needs 28).
+  implementation 'com.google.mediapipe:tasks-vision:0.10.26'
+}

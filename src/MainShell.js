@@ -11,6 +11,7 @@ import { RatingScreen } from './screens/RatingScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { TopUpScreen } from './screens/TopUpScreen';
 import { SecurityScreen } from './screens/SecurityScreen';
+import { CoachGate } from './screens/CoachGate';
 import { useSession } from './state/SessionContext';
 import { useData } from './state/DataContext';
 import { colors, createStyles } from './theme';
@@ -18,7 +19,8 @@ import { colors, createStyles } from './theme';
 export function MainShell() {
   const { t } = useSession();
   const [tab, setTab] = useState('today');
-  const [overlay, setOverlay] = useState(null); // 'topup' | 'security' | null
+  const [overlay, setOverlay] = useState(null); // 'topup' | 'security' | 'coach' | null
+  const [coachSet, setCoachSet] = useState(null); // {exerciseKey, target, unit, setNumber} for 'coach'
   const [isEditorOpen, setEditorOpen] = useState(false);
 
   const { refreshProfile } = useData();
@@ -29,6 +31,10 @@ export function MainShell() {
   }, [refreshProfile]);
   const openTopUp = useCallback(() => setOverlay('topup'), []);
   const openSecurity = useCallback(() => setOverlay('security'), []);
+  const openCoach = useCallback((params) => {
+    setCoachSet(params);
+    setOverlay('coach');
+  }, []);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -47,6 +53,7 @@ export function MainShell() {
 
   if (overlay === 'topup') return <TopUpScreen onBack={closeOverlay} />;
   if (overlay === 'security') return <SecurityScreen onBack={closeOverlay} />;
+  if (overlay === 'coach' && coachSet) return <CoachGate {...coachSet} onClose={closeOverlay} />;
 
   const screens = {
     today: (
@@ -60,7 +67,7 @@ export function MainShell() {
       />
     ),
     habits: <HabitsScreen isEditorOpen={isEditorOpen} onOpenEditor={() => setEditorOpen(true)} onCloseEditor={() => setEditorOpen(false)} />,
-    bet: <BetScreen onOpenTopUp={openTopUp} />,
+    bet: <BetScreen onOpenTopUp={openTopUp} onOpenCoach={openCoach} />,
     rating: <RatingScreen isActive={tab === 'rating'} />,
     profile: <ProfileScreen onOpenTopUp={openTopUp} onOpenSecurity={openSecurity} />,
   };

@@ -88,7 +88,8 @@ function Stat({ value, label }) {
   );
 }
 
-export function TaskCard({ t, weekStart, todayKey, sets, onSetSets, isOut }) {
+/** Tapping a set that is not done opens the camera check of the next set; tapping a done set unmarks it. */
+export function TaskCard({ t, weekStart, todayKey, sets, onSetSets, onStartSet, isOut }) {
   const exercise = exerciseForDay(weekStart, todayKey);
   const isDone = sets >= SETS_PER_DAY;
   const left = SETS_PER_DAY - sets;
@@ -130,8 +131,9 @@ export function TaskCard({ t, weekStart, todayKey, sets, onSetSets, isOut }) {
               accessibilityRole="checkbox"
               accessibilityState={{ checked: done, disabled: isOut }}
               accessibilityLabel={t(done ? 'bet.setDone' : 'bet.setTodo', { n: i + 1 })}
+              accessibilityHint={done ? undefined : t('coach.setHint')}
               disabled={isOut}
-              onPress={() => onSetSets(done ? i : i + 1)}
+              onPress={() => (done ? onSetSets(i) : onStartSet(exercise))}
               style={({ pressed }) => [
                 styles.set,
                 done ? styles.setDone : isNext ? styles.setNext : styles.setLater,
@@ -152,6 +154,14 @@ export function TaskCard({ t, weekStart, todayKey, sets, onSetSets, isOut }) {
           );
         })}
       </View>
+      {isDone ? null : (
+        <View style={styles.warning}>
+          <Ionicons name="videocam-outline" size={16} color={colors.text2} style={styles.warningIcon} />
+          <AppText variant="meta" color={colors.text2} style={styles.flex}>
+            {t('coach.taskNote')}
+          </AppText>
+        </View>
+      )}
       <View style={styles.warning}>
         <Ionicons name="alert-circle-outline" size={16} color={colors.redText} style={styles.warningIcon} />
         <AppText variant="meta" color={colors.text2} style={styles.flex}>

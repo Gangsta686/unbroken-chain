@@ -21,7 +21,7 @@ const STATUS_LOOK = themed(() => ({
   fail: { dot: colors.red, fg: colors.redText, key: 'bet.statusLost' },
 }));
 
-export function BetScreen({ onOpenTopUp }) {
+export function BetScreen({ onOpenTopUp, onOpenCoach }) {
   const { t } = useSession();
   const { profile, todayKey, levelInfo } = useData();
   const bet = useBet();
@@ -89,6 +89,9 @@ export function BetScreen({ onOpenTopUp }) {
               todayKey={todayKey}
               sets={bet.todaySets}
               onSetSets={bet.setTodaySets}
+              onStartSet={(exercise) =>
+                onOpenCoach({ exerciseKey: exercise.key, target: exercise.amount, unit: exercise.unit, setNumber: bet.todaySets + 1 })
+              }
               isOut={false}
             />
           ) : null}

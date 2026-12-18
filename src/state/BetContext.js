@@ -31,7 +31,7 @@ export function BetProvider({ children }) {
   const [myBets, setMyBets] = useState([]);
   const [status, setStatus] = useState('idle');
   const [busy, setBusy] = useState(false);
-  const setsInFlight = useRef(false);
+  const setsInFlight = useRef(null); // promise of the request on its way
   const queuedSets = useRef(null);
   const tRef = useRef(t);
   useEffect(() => {
@@ -92,37 +92,45 @@ export function BetProvider({ children }) {
   );
 
   // Taps are applied at once; while a request is on its way the newest value is queued
-  // and sent right after, so fast taps are never lost.
+  // and sent right after, so fast taps are never lost. Resolves once the server has answered:
+  // {ok: true, saved} or {ok: false, error}; a call queued behind a request gets that request's outcome.
   const setTodaySets = useCallback(
     async (sets) => {
-      if (!me) return;
+      if (!me) return { ok: false, error: null };
       const mark = (value) => ({ participant_id: me.id, mark_date: todayKey, sets_done: value, completed: value >= SETS_PER_DAY });
       setWeek((w) => ({ ...w, marks: replaceMark(w.marks, mark(sets)) }));
       haptic.light();
       queuedSets.current = sets;
-      if (setsInFlight.current) return;
-      setsInFlight.current = true;
+      if (setsInFlight.current) return setsInFlight.current;
       const before = week.marks;
       const wasCompleted = Boolean(todayMark?.completed);
-      try {
-        let saved = null;
-        while (queuedSets.current !== null) {
-          const target = queuedSets.current;
+      const send = async () => {
+        try {
+          let saved = null;
+          while (queuedSets.current !== null) {
+            const target = queuedSets.current;
+            queuedSets.current = null;
+            saved = await api.logChallengeSets(supabase, { weekStart: currentWeek, sets: target });
+          }
+          if (saved) setWeek((w) => ({ ...w, marks: replaceMark(w.marks, { participant_id: me.id, ...saved }) }));
+          if (saved?.completed && !wasCompleted) {
+            haptic.success();
+            showToast('success', tRef.current('bet.setsDone'));
+          }
+          return { ok: true, saved };
+        } catch (error) {
           queuedSets.current = null;
-          saved = await api.logChallengeSets(supabase, { weekStart: currentWeek, sets: target });
+          setWeek((w) => ({ ...w, marks: before }));
+          reportError(error);
+          return { ok: false, error };
+        } finally {
+          setsInFlight.current = null;
         }
-        if (saved) setWeek((w) => ({ ...w, marks: replaceMark(w.marks, { participant_id: me.id, ...saved }) }));
-        if (saved?.completed && !wasCompleted) {
-          haptic.success();
-          showToast('success', tRef.current('bet.setsDone'));
-        }
-      } catch (error) {
-        queuedSets.current = null;
-        setWeek((w) => ({ ...w, marks: before }));
-        reportError(error);
-      } finally {
-        setsInFlight.current = false;
-      }
+      };
+      // Started on the next microtask, so the request is registered before it can finish.
+      const flight = Promise.resolve().then(send);
+      setsInFlight.current = flight;
+      return flight;
     },
     [me, week, todayKey, todayMark, currentWeek, showToast, reportError]
   );

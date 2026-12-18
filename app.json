@@ -27,7 +27,8 @@
       "allowBackup": false,
       "permissions": [
         "INTERNET",
-        "ACCESS_NETWORK_STATE"
+        "ACCESS_NETWORK_STATE",
+        "CAMERA"
       ],
       "icon": "./assets/icon.png",
       "adaptiveIcon": {
@@ -49,6 +50,15 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Allow Unbroken Chain to unlock the app with Face ID."
+        }
+      ],
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Камера нужна, чтобы засчитывать подходы по движениям. Видео не сохраняется и никуда не отправляется",
+          "enableMicrophonePermission": false,
+          "enableLocation": false,
+          "enableFrameProcessors": true
         }
       ]
     ],
