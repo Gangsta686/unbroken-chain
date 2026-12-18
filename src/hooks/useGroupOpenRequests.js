@@ -34,8 +34,9 @@ function markHandled(request) {
 }
 
 /**
- * @returns {[{code: string|null, isInvalid: boolean, seq: number}|null, () => void]} the newest
- *   request (code null: just open the tab) and a function to call once it has been acted on
+ * @returns {[{code: string|null, isInvalid: boolean, groupId?: string|null, seq: number}|null, () => void]}
+ *   the newest request (code null: just open the tab; groupId: the group of a tapped notification)
+ *   and a function to call once it has been acted on
  */
 export function useGroupOpenRequests() {
   const [request, setRequest] = useState(null);
@@ -58,7 +59,8 @@ export function useGroupOpenRequests() {
     };
     const fromTap = (response) => {
       const key = tapKey(response);
-      if (key && !handledTaps.has(key)) push({ tapKey: key });
+      const groupId = response?.notification?.request?.content?.data?.groupId ?? null;
+      if (key && !handledTaps.has(key)) push({ tapKey: key, groupId });
     };
 
     Linking.getInitialURL()

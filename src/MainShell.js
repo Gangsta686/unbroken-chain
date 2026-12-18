@@ -15,6 +15,7 @@ import { CoachGate } from './screens/CoachGate';
 import { useSession } from './state/SessionContext';
 import { useData } from './state/DataContext';
 import { useLock } from './state/LockContext';
+import { useGroupBet } from './state/GroupBetContext';
 import { useGroupOpenRequests } from './hooks/useGroupOpenRequests';
 import { colors, createStyles } from './theme';
 
@@ -46,14 +47,17 @@ export function MainShell() {
   const lock = useLock();
   const isHidden = Boolean(lock.settings.enabled && (lock.isLocked || lock.isCovered));
   const [openRequest, markOpenHandled] = useGroupOpenRequests();
+  // A tapped notification shows its own group on top (with a regular and a test group at once).
+  const { selectGroup } = useGroupBet();
   useEffect(() => {
     if (!openRequest || isHidden || overlay === 'coach' || overlay === 'topup') return;
     markOpenHandled();
     if (overlay) closeOverlay();
     setTab('bet');
     setBetTab('groups');
+    if (openRequest.groupId) selectGroup(openRequest.groupId);
     if (openRequest.code || openRequest.isInvalid) setInvite(openRequest);
-  }, [openRequest, isHidden, overlay, closeOverlay, markOpenHandled]);
+  }, [openRequest, isHidden, overlay, closeOverlay, markOpenHandled, selectGroup]);
   const inviteDone = useCallback(() => setInvite(null), []);
 
   useEffect(() => {

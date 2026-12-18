@@ -128,6 +128,7 @@ export function GroupBetProvider({ children }) {
   const [selectedId, setSelectedId] = useState(null); // the main group the person picked (null: the default)
   const selectedRef = useRef(null);
   const groupsRef = useRef(groups);
+  const mineRef = useRef(null); // the main group, for a set saved without naming a group
   const wantedMembers = useRef(null); // the group whose board was asked for last
   const loadingRef = useRef(null);
   const againRef = useRef(null); // null | 'mine' | 'all': another read asked for while one runs
@@ -363,8 +364,10 @@ export function GroupBetProvider({ children }) {
     load('all');
   }, [userId, load]);
 
-  // Admins may open test groups. Asked once per sign-in; an error means "not an admin".
+  // Admins may open test groups. Asked once per sign-in; an error means "not an admin". The
+  // previous account's answer never carries over to the next one.
   useEffect(() => {
+    setAdmin(false);
     if (!userId) return undefined;
     let isCurrent = true;
     api
@@ -396,13 +399,19 @@ export function GroupBetProvider({ children }) {
   const actives = useMemo(() => activeGroups(groups, clock), [groups, clock]);
   const mine = useMemo(() => actives.find((g) => g.id === selectedId) ?? actives[0] ?? null, [actives, selectedId]);
   const left = useMemo(() => outGroups(groups, clock), [groups, clock]);
+  useEffect(() => {
+    mineRef.current = mine;
+  }, [mine]);
 
-  /** Shows another group I play in as the main one (with its board). */
+  /**
+   * Shows another group I play in as the main one (with its board). Also called for a tapped
+   * notification, maybe before my groups are read: the pick is kept, and the first read uses it.
+   */
   const selectGroup = useCallback(
     (groupId) => {
       selectedRef.current = groupId ?? null;
       setSelectedId(groupId ?? null);
-      if (groupId) loadMembers(groupId);
+      if (groupId && activeGroups(groupsRef.current, Date.now()).some((g) => g.id === groupId)) loadMembers(groupId);
     },
     [loadMembers]
   );
@@ -527,9 +536,11 @@ export function GroupBetProvider({ children }) {
   // is queued and sent right after. The server counts at most one more set per call, so a rise is
   // sent one set at a time. Resolves once the server has answered: {ok: true, saved} or
   // {ok: false, error}; a call queued behind a request gets that request's outcome.
-  // Always for a named group (`groupId`), with its own queue: two groups never mix their sets.
+  // For a named group (`groupId`; without one, the main group), with its own queue: two groups
+  // never mix their sets.
   const setTodaySets = useCallback(
-    async (sets, groupId) => {
+    async (sets, forGroupId) => {
+      const groupId = forGroupId ?? mineRef.current?.id ?? null;
       const group = groupsRef.current.find((g) => g.id === groupId) ?? null;
       const { today: day, canLog } = taskState(group, Date.now());
       if (!group || !day || !canLog) return { ok: false, error: null };

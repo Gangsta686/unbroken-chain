@@ -2,7 +2,7 @@
 // the result, the open groups and the sheets that take the fee.
 // The fee and the length of a day are the group's own (a test group: 10 ₽ and 5 minutes).
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '../components/AppText';
@@ -668,17 +668,20 @@ export function CreateGroupSheet({
   onCreate,
   onTopUp,
 }) {
-  const choicesKey = choices.join(',');
-  const pick = (h) => (choices.includes(h) ? h : choices[0] ?? DEFAULT_JOIN_HOURS);
-  const [hours, setHours] = useState(() => pick(initialHours));
+  const [chosen, setChosen] = useState(initialHours);
   const [name, setName] = useState(defaultName ?? '');
   const now = useNow(30 * 1000, isOpen);
+  // Filled in when the sheet opens, not again while it is open (typed text stays).
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!isOpen) return;
-    setHours(pick(initialHours));
-    setName(defaultName ?? '');
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when opened; choices by their key
-  }, [isOpen, defaultName, initialHours, choicesKey]);
+    if (isOpen && !wasOpen.current) {
+      setChosen(initialHours);
+      setName(defaultName ?? '');
+    }
+    wasOpen.current = isOpen;
+  }, [isOpen, initialHours, defaultName]);
+  // The options may change while the sheet is open (a group started): keep the choice if offered.
+  const hours = choices.includes(chosen) ? chosen : choices[0] ?? DEFAULT_JOIN_HOURS;
   const isTest = hours === TEST_JOIN_HOURS;
   const fee = isTest ? TEST_GROUP.entryFee : ENTRY_FEE;
   return (
@@ -689,7 +692,7 @@ export function CreateGroupSheet({
           label={t('groupBet.hoursLabel')}
           value={String(hours)}
           onChange={(id) => {
-            setHours(Number(id));
+            setChosen(Number(id));
             onEdit?.();
           }}
           options={choices.map((h) =>

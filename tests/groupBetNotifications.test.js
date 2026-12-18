@@ -171,15 +171,19 @@ const testGroup = (over = {}) =>
     ...over,
   });
 
-test('test group (day_seconds 300): a reminder 1 minute before the end of each 5-minute day, the end after 35 minutes', () => {
+test('test group (day_seconds 300): a reminder 1 minute before the end of today and tomorrow, the end after 35 minutes', () => {
   const now = START + 6 * M; // day 2, 1 of 3 sets done
   const plan = n.planGroupNotifications([testGroup()], now);
-  assert.deepEqual(ids(plan), ['group:t1:day:1', 'group:t1:day:2', 'group:t1:day:3', 'group:t1:day:4', 'group:t1:day:5', 'group:t1:day:6', 'group:t1:end']);
+  // Only today and tomorrow: dropping out with the app closed leaves at most two stale reminders.
+  assert.deepEqual(ids(plan), ['group:t1:day:1', 'group:t1:day:2', 'group:t1:end']);
   assert.equal(plan[0].at, START + 10 * M - M);
   assert.equal(plan[0].setsLeft, 2);
   assert.equal(plan[1].at, START + 15 * M - M);
-  assert.equal(plan[5].at, START + 35 * M - M);
-  assert.equal(plan[6].at, START + 35 * M);
+  assert.equal(plan[2].at, START + 35 * M);
+  // Later reads plan the next days.
+  assert.deepEqual(ids(n.planGroupNotifications([testGroup({ my_days: [3, 3, 3, 3, 3, 0, 0] })], START + 26 * M)), ['group:t1:day:5', 'group:t1:day:6', 'group:t1:end']);
+  // A regular group still gets all its days at once.
+  assert.equal(n.planGroupNotifications([group()], START + 2 * DAY + 5 * H).length, 6);
   assert.equal(plan.every((i) => i.isTest && i.entryFee === 10), true);
   assert.equal(n.TEST_DAY_REMINDER_LEAD_MS, M);
   // Under a minute before the end of today: kept if scheduled, not scheduled anew.
@@ -201,6 +205,7 @@ test('test group recruiting: closing after 2 minutes; with 2+ players its 5-minu
   assert.equal(plan[0].at, START);
   assert.equal(plan[1].id, 'group:t1:day:0');
   assert.equal(plan[1].at, START + 4 * M);
+  assert.deepEqual(ids(plan), ['group:t1:close', 'group:t1:day:0', 'group:t1:day:1', 'group:t1:end']);
   assert.equal(plan[plan.length - 1].at, START + 35 * M);
 });
 

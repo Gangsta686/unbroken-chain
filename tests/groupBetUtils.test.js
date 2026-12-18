@@ -560,3 +560,14 @@ test('joinSheetState: when the group cannot be looked at, the sheet works as bef
   assert.equal(g.joinSheetState({ peek: failed, balance: 1000, inRegular: true, now: START }).kind, 'busy');
   assert.equal(g.joinSheetState({ peek: undefined, balance: 1000, now: START }).kind, 'pay');
 });
+
+test('latestResult: a test result stays on top for 15 minutes and never hides an older regular one', () => {
+  const regularEnded = START - 24 * H; // a regular group decided a day ago: shown for 3 days
+  const regular = group({ group_id: 'r', status: 'finished', my_status: 'won', ends_at: new Date(regularEnded).toISOString() });
+  const testEnded = START;
+  const test1 = testGroup({ group_id: 't', status: 'finished', my_status: 'won', ends_at: new Date(testEnded).toISOString() });
+  assert.equal(g.latestResult([regular, test1], testEnded + 10 * M).id, 't'); // the newest, still shown
+  assert.equal(g.latestResult([regular, test1], testEnded + 16 * M).id, 'r'); // 3 × 5 minutes are over
+  assert.equal(g.latestResult([test1], testEnded + 16 * M), null);
+  assert.equal(g.latestResult([regular], regularEnded + 3 * 24 * H + 1), null);
+});
