@@ -86,27 +86,27 @@ create function t.age_group(p_group uuid, p_iv interval) returns void language s
    where id = p_group;
 $$;
 
--- Put "now" one hour into day d of the bet (d = 7: one hour after the end).
+-- Put "now" into day d of the bet: one hour in for 24-hour days, half a day in for test
+-- groups (300-second days). d = 7: that long after the end.
 create function t.set_day(p_group uuid, d integer) returns void language sql as $$
-  update public.group_bets
-     set starts_at = now() - make_interval(hours => d * 24 + 1),
-         closes_at = now() - make_interval(hours => d * 24 + 1),
-         created_at = now() - make_interval(hours => d * 24 + 1 + join_hours),
-         ends_at = now() - make_interval(hours => d * 24 + 1) + interval '168 hours'
-   where id = p_group;
+  update public.group_bets g
+     set starts_at = s.v, closes_at = s.v,
+         created_at = s.v - make_interval(secs => g.join_seconds),
+         ends_at = s.v + make_interval(secs => 7 * g.day_seconds)
+    from (select gb.id, now() - make_interval(secs => d * gb.day_seconds + least(3600, gb.day_seconds / 2)) as v
+            from public.group_bets gb where gb.id = p_group) s
+   where g.id = s.id;
 $$;
 
 -- Make day d of the bet end p_secs seconds from now (for races at the day boundary).
 create function t.set_boundary(p_group uuid, d integer, p_secs numeric) returns void language sql as $$
-  with b as (
-    select clock_timestamp() - make_interval(hours => (d + 1) * 24) + make_interval(secs => p_secs) as s
-  )
   update public.group_bets g
-     set starts_at = b.s, closes_at = b.s,
-         created_at = b.s - make_interval(hours => g.join_hours),
-         ends_at = b.s + interval '168 hours'
-    from b
-   where g.id = p_group;
+     set starts_at = s.v, closes_at = s.v,
+         created_at = s.v - make_interval(secs => g.join_seconds),
+         ends_at = s.v + make_interval(secs => 7 * g.day_seconds)
+    from (select gb.id, clock_timestamp() - make_interval(secs => (d + 1) * gb.day_seconds) + make_interval(secs => p_secs) as v
+            from public.group_bets gb where gb.id = p_group) s
+   where g.id = s.id;
 $$;
 
 -- Number of recorded increases (set_times) of user n on day d.

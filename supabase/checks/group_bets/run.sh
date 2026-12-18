@@ -29,9 +29,16 @@ cmd postgres "create database $DB"
 
 run "$DB" "$HERE/00_stub.sql"
 run "$DB" "$ROOT/supabase/migrations/20261218100000_group_bets.sql"
-# The migration must be re-runnable without errors.
+# Every migration must be re-runnable without errors.
 run "$DB" "$ROOT/supabase/migrations/20261218100000_group_bets.sql"
+# Groups made on the schema that is live before the test-mode migration...
+run "$DB" "$HERE/15_before_test_mode.sql"
+run "$DB" "$ROOT/supabase/migrations/20261218130000_group_bets_test_mode.sql"
+run "$DB" "$ROOT/supabase/migrations/20261218130000_group_bets_test_mode.sql"
 run "$DB" "$HERE/10_helpers.sql"
+# ...must come through it intact.
+run "$DB" "$HERE/17_after_test_mode.sql"
 run "$DB" "$HERE/20_scenarios.sql"
+run "$DB" "$HERE/25_test_mode.sql"
 DB="$DB" PSQL="$PSQL" bash "$HERE/30_concurrency.sh"
 echo "group bet checks: done"

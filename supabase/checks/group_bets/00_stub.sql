@@ -68,3 +68,23 @@ end;
 $$;
 alter function public.level_for_xp(integer) set search_path = '';
 revoke all on function public.level_for_xp(integer) from public, anon;
+
+-- Admins (as in the real project: public.admin_users + public.is_admin).
+create table if not exists public.admin_users (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  granted_at timestamptz not null default now()
+);
+alter table public.admin_users enable row level security;
+revoke all on public.admin_users from anon, authenticated;
+
+create or replace function public.is_admin(uid uuid default auth.uid())
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (select 1 from public.admin_users where user_id = uid);
+$$;
+revoke execute on function public.is_admin(uuid) from public, anon;
+grant execute on function public.is_admin(uuid) to authenticated;
