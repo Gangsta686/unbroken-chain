@@ -7,6 +7,8 @@ set client_min_messages = notice;
 
 select t.seed(1, 19, 1000);
 select t.seed(20, 20, 100);            -- too poor for a 500 fee
+select t.seed(60, 75, 1000);
+select t.seed(60, 60, 2000);
 select t.money() as money0 \gset
 
 -- =====================================================================
@@ -120,9 +122,24 @@ select t.set_day(:'g1', 0);
 set role authenticated;
 select t.login(1);
 select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 1)), '0 1 false', 'day 0: 1 set');
+select t.expect_error(format('select * from public.log_group_set(%L, 2)', :'g1'), 'set_too_soon');
+select t.expect_error(format('select * from public.log_group_set(%L, 3)', :'g1'), 'invalid_sets');   -- +2 at once
+select t.backdate_sets(:'g1', 1);   -- 11 seconds "pass"
+select t.expect_error(format('select * from public.log_group_set(%L, 3)', :'g1'), 'invalid_sets');   -- still +2
+select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 2)), '0 2 false', 'day 0: +1 after 10 s');
+select t.backdate_sets(:'g1', 1);
 select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 3)), '0 3 true', 'day 0: 3 sets');
-select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 2)), '0 2 false', 'day 0: can go down');
+select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 2)), '0 2 false', 'day 0: can go down at once');
+select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 2)), '0 2 false', 'day 0: same value again is fine');
+select t.expect_error(format('select * from public.log_group_set(%L, 3)', :'g1'), 'set_too_soon');   -- up again within 10 s
+select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 0)), '0 0 false', 'day 0: down to 0');
+select t.backdate_sets(:'g1', 1);
+select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 1)), '0 1 false', 'day 0: 0 -> 1');
+select t.backdate_sets(:'g1', 1);
+select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 2)), '0 2 false', 'day 0: 1 -> 2');
+select t.backdate_sets(:'g1', 1);
 select t.eq((select day_index || ' ' || sets_done || ' ' || completed from public.log_group_set(:'g1', 3)), '0 3 true', 'day 0: back to 3');
+select t.eq(t.increases(:'g1', 1, 0)::text, '6', 'every increase is timestamped (1,2,3,1,2,3)');
 select t.log_many(:'g1', '{"2":3,"3":3,"4":3,"5":2,"6":3,"7":3,"8":3,"9":3,"10":3}');
 select t.login(5);
 select t.eq((select my_status || ' ' || my_days::text from public.get_my_group_bets() where group_id = :'g1'), 'active [2, 0, 0, 0, 0, 0, 0]', 'user 5 still active during day 0');
@@ -147,8 +164,10 @@ select t.expect_error(format('select * from public.join_group_bet(%L, %L)', :'cx
 select t.login(8);   -- has not logged today yet: still active
 select t.expect_error($$select * from public.create_group_bet(4, 'x')$$, 'already_in_group_bet');
 select t.login(1);
-select t.eq((select day_index::text from public.log_group_set(:'g1', 3)), '1', 'day index 1');
-select t.log_many(:'g1', '{"2":3,"3":3,"4":3,"6":3,"8":3,"9":3,"10":3}');
+select t.expect_error(format('select * from public.log_group_set(%L, 1)', :'g1'), 'set_too_soon');   -- 10 s also across days
+select t.backdate_sets(:'g1', 1);
+select t.eq((select day_index::text from public.log_group_set(:'g1', 1)), '1', 'day index 1');
+select t.log_many(:'g1', '{"1":3,"2":3,"3":3,"4":3,"6":3,"8":3,"9":3,"10":3}');
 reset role;
 
 \echo '--- 9. days 2-6'
@@ -183,8 +202,7 @@ reset role;
 select t.set_day(:'g1', 6);
 set role authenticated;
 select t.log_many(:'g1', '{"1":3,"2":3,"3":3}');
-select t.login(6);
-select t.eq((select sets_done::text from public.log_group_set(:'g1', 2)), '2', 'user 6 does only 2 on the last day');
+select t.log_many(:'g1', '{"6":2}');   -- user 6 does only 2 on the last day
 reset role;
 select t.eq(t.money()::text, :'money0', 'money conserved before payout');
 
@@ -194,8 +212,9 @@ set role authenticated;
 select t.login(1);
 select t.expect_error(format('select * from public.log_group_set(%L, 3)', :'g1'), 'group_not_running');
 -- pot: 7 losers x 500 = 3500, 3 winners -> 1166 each, 2 stay with the app
-select t.eq((select status || ' ' || my_status || ' ' || my_payout || ' ' || my_days::text from public.get_my_group_bets() where group_id = :'g1'),
-            'finished won 1666 [3, 3, 3, 3, 3, 3, 3]', 'projected win before sync');
+select t.eq((select status || ' ' || my_status || ' ' || my_payout || ' ' || my_days::text || ' ' || my_settled from public.get_my_group_bets() where group_id = :'g1'),
+            'finished won 1666 [3, 3, 3, 3, 3, 3, 3] false', 'projected win before sync, not settled yet');
+select t.ok((select bool_and(abs(extract(epoch from server_now - clock_timestamp())) < 5) from public.get_my_group_bets()), 'server_now is the server clock');
 select t.login(6);
 select t.eq((select status || ' ' || my_status || ' ' || my_payout from public.get_my_group_bets() where group_id = :'g1'),
             'finished lost 0', 'projected loss before sync');
@@ -207,6 +226,7 @@ select t.eq(:'b', '0', 'user 4 opened G2 with the last 500');
 \echo '--- 11. sync pays once'
 select t.login(1);
 select t.eq((select status || ' ' || my_payout || ' ' || new_balance from public.sync_group_bet(:'g1')), 'finished 1666 2166', 'winner sync');
+select t.eq((select my_status || ' ' || my_payout || ' ' || my_settled from public.get_my_group_bets() where group_id = :'g1'), 'won 1666 true', 'settled after sync');
 select t.eq((select status || ' ' || my_payout || ' ' || new_balance from public.sync_group_bet(:'g1')), 'finished 1666 2166', 'second sync pays nothing more');
 select t.login(6);
 select t.eq((select status || ' ' || my_payout || ' ' || new_balance from public.sync_group_bet(:'g1')), 'finished 0 500', 'loser sync');
@@ -250,11 +270,12 @@ set role authenticated;
 select t.eq((select count(*)::text from public.list_open_group_bets() where group_id = :'g2'), '0', 'G2 not listed after closing');
 select t.expect_error(format('select * from public.join_group_bet(%L, %L)', :'c2', 'late'), 'recruitment_closed');
 select t.login(4);
-select t.eq((select status || ' ' || my_status || ' ' || my_payout from public.get_my_group_bets() where group_id = :'g2'),
-            'cancelled refunded 500', 'G2 shows cancelled before sync');
+select t.eq((select status || ' ' || my_status || ' ' || my_payout || ' ' || my_settled from public.get_my_group_bets() where group_id = :'g2'),
+            'cancelled refunded 500 false', 'G2 shows cancelled before sync, refund not done yet');
 select t.expect_error(format('select * from public.log_group_set(%L, 3)', :'g2'), 'group_not_running');
 select t.eq((select status || ' ' || my_payout || ' ' || new_balance from public.sync_group_bet(:'g2')), 'cancelled 500 500', 'refund on sync');
 select t.eq((select status || ' ' || my_payout || ' ' || new_balance from public.sync_group_bet(:'g2')), 'cancelled 500 500', 'no second refund');
+select t.eq((select my_settled::text from public.get_my_group_bets() where group_id = :'g2'), 'true', 'refund is settled');
 select t.eq((select string_agg(status || ' ' || my_status, ',' order by created_at desc) from public.get_my_group_bets()),
             'cancelled refunded,finished lost', 'my groups, newest first');
 reset role;
@@ -357,7 +378,9 @@ reset role;
 select t.set_day(:'g7', 0);
 set role authenticated; select t.log_many(:'g7', '{"19":3,"16":3}'); reset role;
 delete from auth.users where id = t.u(19);
-select t.eq((select (creator_id is null)::text from public.group_bets where id = :'g7'), 'true', 'group survives creator deletion');
+select t.eq((select (creator_id is null) || ' ' || creator_name from public.group_bets where id = :'g7'), 'true Удалённый игрок', 'group survives creator deletion, name wiped');
+select t.eq((select coalesce(user_id::text, 'null') || ' ' || display_name from public.group_bet_members where group_id = :'g7' and user_id is null), 'null Удалённый игрок', 'deleted member name wiped');
+select t.eq((select display_name from public.group_bet_members where group_id = :'g7' and user_id = t.u(16)), 'U16', 'other names untouched');
 select t.set_day(:'g7', 1);
 set role authenticated; select t.log_many(:'g7', '{"16":3}'); reset role;
 select t.set_day(:'g7', 2);
@@ -377,6 +400,11 @@ select t.eq((select status || ' ' || my_payout || ' ' || new_balance from public
 reset role;
 select t.eq((select string_agg(coalesce(user_id::text, 'null') || ':' || status, ',' order by user_id nulls last) from public.group_bet_members where group_id = :'g7'),
             t.u(16) || ':won,null:lost', 'deleted member row kept as lost');
+set role authenticated;
+select t.login(16);
+select t.eq((select string_agg(display_name || ':' || status, ',' order by display_name) from public.get_group_bet_members(:'g7')),
+            'U16:won,Удалённый игрок:lost', 'members list shows the wiped name');
+reset role;
 
 -- =====================================================================
 \echo '--- 17. clients cannot write or peek'
@@ -385,19 +413,22 @@ select t.login(1);
 select t.expect_error($$insert into public.group_bets (invite_code, creator_name, join_hours, closes_at, starts_at, ends_at) values ('AAAAAA','x',3,now(),now(),now())$$, 'permission denied for table group_bets');
 select t.expect_error($$update public.group_bet_members set payout = 9999$$, 'permission denied for table group_bet_members');
 select t.expect_error($$delete from public.group_bet_members$$, 'permission denied for table group_bet_members');
-select t.expect_error($$insert into public.group_bet_marks (member_id, day_index, sets_done) select id, 0, 3 from public.group_bet_members$$, 'permission denied for table group_bet_marks');
+select t.expect_error($$insert into public.group_bet_marks (member_id, day_index, sets_done) values (gen_random_uuid(), 0, 3)$$, 'permission denied for table group_bet_marks');
 select t.expect_error($$update public.group_bet_marks set sets_done = 3$$, 'permission denied for table group_bet_marks');
 select t.expect_error($$update public.group_bets set status = 'finished'$$, 'permission denied for table group_bets');
 select t.expect_error(format('select * from public.group_bet_member_results(%L, now())', :'g1'), 'permission denied for function group_bet_member_results');
 select t.expect_error($$select public.group_bet_user_busy(auth.uid(), now())$$, 'permission denied for function group_bet_user_busy');
 select t.expect_error($$select public.group_bet_random_code()$$, 'permission denied for function group_bet_random_code');
-select t.eq((select count(*) || ' ' || bool_and(user_id = auth.uid()) from public.group_bet_members), '1 true', 'members: own rows only');
-select t.eq((select count(*) || ' ' || bool_and(id = :'g1') from public.group_bets), '1 true', 'groups: own groups only');
-select t.eq((select count(*)::text from public.group_bet_marks), '7', 'marks: own marks only');
+-- direct SELECT is revoked as well: the app reads through the RPCs only
+select t.expect_error($$select * from public.group_bets$$, 'permission denied for table group_bets');
+select t.expect_error($$select * from public.group_bet_members$$, 'permission denied for table group_bet_members');
+select t.expect_error($$select * from public.group_bet_marks$$, 'permission denied for table group_bet_marks');
+select t.expect_error($$select public.group_bet_clean_name('x')$$, 'permission denied for function group_bet_clean_name');
 reset role;
 set role anon;
 select t.expect_error($$select * from public.group_bets$$, 'permission denied for table group_bets');
 select t.expect_error($$select * from public.group_bet_members$$, 'permission denied for table group_bet_members');
+select t.expect_error($$select * from public.group_bet_marks$$, 'permission denied for table group_bet_marks');
 reset role;
 
 -- =====================================================================
@@ -406,6 +437,85 @@ select t.age_group(:'g1', interval '31 days');
 set role authenticated;
 select t.login(1);
 select t.eq((select count(*)::text from public.get_my_group_bets() where group_id = :'g1'), '0', 'settled group older than 30 days is hidden');
+reset role;
+
+-- =====================================================================
+\echo '--- 19. at most 3 new groups per user in 24 hours'
+set role authenticated;
+select t.login(60);
+select group_id as gt1 from public.create_group_bet(3, 'U60') \gset
+reset role; select t.age_group(:'gt1', interval '3 hours 1 minute'); set role authenticated;  -- alone: cancelled by the clock
+select t.login(60);
+select group_id as gt2 from public.create_group_bet(3, 'U60') \gset
+reset role; select t.age_group(:'gt2', interval '3 hours 1 minute'); set role authenticated;
+select t.login(60);
+select group_id as gt3 from public.create_group_bet(3, 'U60') \gset
+reset role; select t.age_group(:'gt3', interval '3 hours 1 minute'); set role authenticated;
+select t.login(60);
+select t.expect_error($$select * from public.create_group_bet(3, 'U60')$$, 'too_many_groups');
+reset role;
+select t.eq(t.balance(60)::text, '500', 'too_many_groups is checked before the fee');
+select t.age_group(:'gt1', interval '21 hours');   -- the first one is now older than 24 h
+set role authenticated;
+select t.login(60);
+select t.eq((select new_balance::text from public.create_group_bet(4, 'U60')), '0', 'a slot frees up after 24 h');
+reset role;
+
+-- =====================================================================
+\echo '--- 20. open list: fuller groups first, then the sooner closing'
+set role authenticated;
+select t.login(61); select group_id as ga from public.create_group_bet(3, 'A') \gset
+select t.login(62); select group_id as gb, invite_code as cb from public.create_group_bet(4, 'B') \gset
+select t.login(63); select * from public.join_group_bet(:'cb', 'x') \g /dev/null
+select t.login(64); select * from public.join_group_bet(:'cb', 'x') \g /dev/null
+select t.login(65); select group_id as gc, invite_code as cc from public.create_group_bet(4, 'C') \gset
+select t.login(66); select * from public.join_group_bet(:'cc', 'x') \g /dev/null
+select t.login(67); select group_id as gd from public.create_group_bet(4, 'D') \gset
+select t.login(70);
+select t.eq((select string_agg(case l.group_id when :'ga' then 'A' when :'gb' then 'B' when :'gc' then 'C' when :'gd' then 'D' end, '' order by l.ord)
+               from public.list_open_group_bets() with ordinality
+                    as l(group_id, invite_code, creator_name, participants, max_participants, closes_at, is_member, ord)
+              where l.group_id in (:'ga', :'gb', :'gc', :'gd')),
+            'BCAD', 'order: 3 members, 2 members, then lone groups by closing time');
+select t.ok((select bool_and(prev_n is null or prev_n > participants or (prev_n = participants and prev_c <= closes_at))
+               from (select participants, closes_at,
+                            lag(participants) over (order by ord) as prev_n,
+                            lag(closes_at) over (order by ord) as prev_c
+                       from public.list_open_group_bets() with ordinality
+                            as l(group_id, invite_code, creator_name, participants, max_participants, closes_at, is_member, ord)) x),
+            'whole list sorted by participants desc, closes_at asc');
+select t.login(61);
+select t.eq((select status || ' ' || my_status || ' ' || my_settled from public.get_my_group_bets() where group_id = :'ga'), 'recruiting active false', 'recruiting: not settled');
+reset role;
+
+-- =====================================================================
+\echo '--- 21. display names are cleaned'
+select t.eq(public.group_bet_clean_name(E'\u202Eabc\u202C'), 'abc', 'RLO/PDF removed');
+select t.eq(public.group_bet_clean_name(E'Al\u200Bi\u200Dce\uFEFF'), 'Alice', 'zero-width removed');
+select t.eq(public.group_bet_clean_name(E'\u2066Bob\u2069\u200E'), 'Bob', 'isolates and marks removed');
+select t.eq(public.group_bet_clean_name(E'  a \n\t  b  '), 'a b', 'controls removed, spaces collapsed');
+select t.eq(public.group_bet_clean_name(repeat('Я', 500)), repeat('Я', 24), 'long input cut to 24');
+select t.eq(public.group_bet_clean_name(repeat('x', 23) || ' yz'), repeat('x', 23), 'no trailing space after the cut');
+select t.eq(public.group_bet_clean_name(repeat(' ', 200) || 'Василий'), null, 'only the first 200 chars are looked at');
+select t.eq(public.group_bet_clean_name(E'\u200B\u202E\u200B'), null, 'invisible only -> null');
+select t.eq(public.group_bet_clean_name('!!! ***'), null, 'no letter or digit -> null');
+select t.eq(public.group_bet_clean_name('🔥🔥'), null, 'emoji only -> null');
+select t.eq(public.group_bet_clean_name(null), null, 'null -> null');
+select t.eq(public.group_bet_clean_name('Вася 🔥'), 'Вася 🔥', 'Cyrillic counts as letters');
+select t.eq(public.group_bet_clean_name('Ἀχιλλεύς'), 'Ἀχιλλεύς', 'Greek counts as letters');
+select t.eq(public.group_bet_clean_name('007'), '007', 'digits count');
+update public.profiles set display_name = E'\u202EEvil\u200B Twin' where id = t.u(68);
+update public.profiles set display_name = '***' where id = t.u(69);
+set role authenticated;
+select t.login(68);
+select group_id as gn, invite_code as cn from public.create_group_bet(3, E'\u202E\u200B ') \gset
+select t.login(69); select * from public.join_group_bet(:'cn', '') \g /dev/null
+select t.login(71); select * from public.join_group_bet(:'cn', repeat('Я', 300)) \g /dev/null
+select t.login(72); select * from public.join_group_bet(:'cn', E'Mal\u202Elory') \g /dev/null
+select t.login(68);
+select t.eq((select string_agg(display_name, '|' order by display_name collate "C") from public.get_group_bet_members(:'gn')),
+            'Evil Twin|Mallory|Игрок|' || repeat('Я', 24), 'names cleaned on create and join (profile fallback, then «Игрок»)');
+select t.eq((select creator_name from public.list_open_group_bets() where group_id = :'gn'), 'Evil Twin', 'creator name from the cleaned profile');
 reset role;
 
 -- user 19's own balance (500) left with the deleted account; everything else is accounted for

@@ -45,6 +45,26 @@ begin
   raise notice 'ok   error [%] for %', msg, left(p_sql, 90);
 end $$;
 
+-- Pretend 11 seconds have passed since every logged increase of user n in a group, so the
+-- next +1 is not "set_too_soon". Security definer: clients cannot touch the marks.
+create function t.backdate_sets(p_group uuid, n integer) returns void
+language sql security definer as $$
+  update public.group_bet_marks mk
+     set set_times = array(select x - interval '11 seconds' from unnest(mk.set_times) x)
+    from public.group_bet_members m
+   where m.id = mk.member_id and m.group_id = p_group and m.user_id = t.u(n);
+$$;
+
+-- Bring user n to p_target sets today the way the app does: +1 per call, 10 s apart.
+create function t.log_to(p_group uuid, n integer, p_target integer) returns void language plpgsql as $$
+begin
+  perform t.login(n);
+  for s in 1..p_target loop
+    perform t.backdate_sets(p_group, n);
+    perform public.log_group_set(p_group, s);
+  end loop;
+end $$;
+
 -- Log sets for several users: plan = {"<user n>": sets, ...}. Runs with the caller's role.
 create function t.log_many(p_group uuid, p_plan jsonb) returns void language plpgsql as $$
 declare
@@ -52,8 +72,7 @@ declare
   v jsonb;
 begin
   for k, v in select * from jsonb_each(p_plan) loop
-    perform t.login(k::integer);
-    perform public.log_group_set(p_group, v::text::integer);
+    perform t.log_to(p_group, k::integer, v::text::integer);
   end loop;
 end $$;
 
@@ -75,6 +94,28 @@ create function t.set_day(p_group uuid, d integer) returns void language sql as 
          created_at = now() - make_interval(hours => d * 24 + 1 + join_hours),
          ends_at = now() - make_interval(hours => d * 24 + 1) + interval '168 hours'
    where id = p_group;
+$$;
+
+-- Make day d of the bet end p_secs seconds from now (for races at the day boundary).
+create function t.set_boundary(p_group uuid, d integer, p_secs numeric) returns void language sql as $$
+  with b as (
+    select clock_timestamp() - make_interval(hours => (d + 1) * 24) + make_interval(secs => p_secs) as s
+  )
+  update public.group_bets g
+     set starts_at = b.s, closes_at = b.s,
+         created_at = b.s - make_interval(hours => g.join_hours),
+         ends_at = b.s + interval '168 hours'
+    from b
+   where g.id = p_group;
+$$;
+
+-- Number of recorded increases (set_times) of user n on day d.
+create function t.increases(p_group uuid, n integer, d integer) returns integer
+language sql security definer as $$
+  select coalesce(cardinality(mk.set_times), 0)
+    from public.group_bet_members m
+    join public.group_bet_marks mk on mk.member_id = m.id and mk.day_index = d
+   where m.group_id = p_group and m.user_id = t.u(n);
 $$;
 
 create function t.balance(n integer) returns integer language sql security definer as $$

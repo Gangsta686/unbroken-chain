@@ -15,7 +15,9 @@ q() { # SQL from stdin, stops on the first error
 }
 
 q <<'SQL'
-select t.seed(21, 45, 1000);
+select t.seed(21, 55, 1000);
+-- settle whatever the scenario script left overdue, so the sweeper counts below are exact
+select public.sync_due_group_bets();
 set role authenticated;
 select t.login(21); create temp table ids as select group_id, invite_code from public.create_group_bet(3, 'G8');
 select t.login(22); select from public.join_group_bet((select invite_code from ids), 'x');
@@ -181,6 +183,97 @@ wait $PID
 q <<SQL
 select t.eq(public.sync_due_group_bets()::text, '1', 'next run cancels it');
 select t.eq(t.balance(40)::text, '1000', 'G13 refunded');
+SQL
+
+echo "--- F. R2: a set logged at the very end of a day vs joining another group"
+q <<'SQL'
+set role authenticated;
+select t.login(46); select from public.create_group_bet(3, 'R1');
+select t.login(47); select from public.join_group_bet((select invite_code from public.list_open_group_bets() where creator_name = 'R1'), 'x');
+select t.login(48); select from public.create_group_bet(3, 'R1b');
+reset role;
+do $$
+declare gid uuid := (select id from public.group_bets where creator_id = t.u(46));
+begin
+  perform t.set_day(gid, 0);
+  perform set_config('role', 'authenticated', true);
+  perform t.log_many(gid, '{"46":3,"47":3}');
+  perform set_config('role', 'postgres', true);
+  perform t.set_day(gid, 1);
+  perform set_config('role', 'authenticated', true);
+  perform t.log_many(gid, '{"47":2}');         -- one set short on day 1
+  perform set_config('role', 'postgres', true);
+  perform t.backdate_sets(gid, 47);
+  perform t.set_boundary(gid, 1, 3);           -- day 1 ends in 3 seconds
+end $$;
+SQL
+R1=$(echo "select id from public.group_bets where creator_id = t.u(46)" | q)
+C1B=$(echo "select invite_code from public.group_bets where creator_id = t.u(48)" | q)
+q <<SQL &
+set role authenticated; select t.login(47);
+begin;
+select t.eq((select day_index || ' ' || sets_done from public.log_group_set('$R1', 3)), '1 3', 'last set of day 1, just in time (holds the row)');
+select pg_sleep(5);                              -- commits after day 1 is over
+commit;
+SQL
+PID=$!
+sleep 4                                          # day 1 is over, the set above is not committed yet
+q <<SQL
+set role authenticated; select t.login(47);
+select t.expect_error(\$\$select * from public.join_group_bet('$C1B', 'x')\$\$, 'already_in_group_bet');
+SQL
+wait $PID
+q <<SQL
+select t.eq((select count(*)::text from public.group_bet_members where user_id = t.u(47) and settled_at is null), '1', 'user 47 is in one group only');
+select t.eq(t.balance(47)::text, '500', 'user 47 paid once');
+select t.eq((select status from public.group_bet_member_results('$R1', now()) where user_id = t.u(47)), 'active', 'user 47 stays active in R1');
+SQL
+
+echo "--- G. R2: joining another group vs a set from a transaction that began before the day ended"
+q <<'SQL'
+set role authenticated;
+select t.login(49); select from public.create_group_bet(3, 'R2');
+select t.login(50); select from public.join_group_bet((select invite_code from public.list_open_group_bets() where creator_name = 'R2'), 'x');
+select t.login(51); select from public.create_group_bet(3, 'R2b');
+reset role;
+do $$
+declare gid uuid := (select id from public.group_bets where creator_id = t.u(49));
+begin
+  perform t.set_day(gid, 0);
+  perform set_config('role', 'authenticated', true);
+  perform t.log_many(gid, '{"49":3,"50":3}');
+  perform set_config('role', 'postgres', true);
+  perform t.set_day(gid, 1);
+  perform set_config('role', 'authenticated', true);
+  perform t.log_many(gid, '{"50":2}');
+  perform set_config('role', 'postgres', true);
+  perform t.backdate_sets(gid, 50);
+  perform t.set_boundary(gid, 1, 2);           -- day 1 ends in 2 seconds
+end $$;
+SQL
+R2=$(echo "select id from public.group_bets where creator_id = t.u(49)" | q)
+C2B=$(echo "select invite_code from public.group_bets where creator_id = t.u(51)" | q)
+q <<SQL &
+set role authenticated; select t.login(50);
+begin;
+select now();                                    -- the transaction starts while day 1 is still on
+select pg_sleep(4);                              -- meanwhile day 1 ends and the user joins R2b
+select t.expect_error(\$\$select * from public.log_group_set('$R2', 3)\$\$, 'participant_out');
+commit;
+SQL
+PID=$!
+sleep 2.5
+q <<SQL
+set role authenticated; select t.login(50);
+select t.eq((select (group_id is not null)::text from public.join_group_bet('$C2B', 'x')), 'true', 'out by the clock: joins R2b');
+SQL
+wait $PID
+q <<SQL
+select t.eq((select sets_done::text from public.group_bet_marks mk join public.group_bet_members m on m.id = mk.member_id
+              where m.group_id = '$R2' and m.user_id = t.u(50) and mk.day_index = 1), '2', 'the late set was not logged');
+select t.eq((select status from public.group_bet_member_results('$R2', now()) where user_id = t.u(50)), 'out', 'user 50 is out of R2');
+select t.eq((select count(*)::text from public.group_bet_members m join public.group_bets g on g.id = m.group_id
+              where m.user_id = t.u(50) and g.creator_id = t.u(51)), '1', 'user 50 is active in R2b only');
 SQL
 
 echo "CONCURRENCY CHECKS PASSED"

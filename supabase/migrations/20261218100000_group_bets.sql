@@ -13,15 +13,18 @@
 --     fees of those who did not (integer division, the remainder stays with the app);
 --     nobody did it: the fees stay with the app; winners also get 150 XP;
 --   * a user is an active member of at most one recruiting or running group at a time; a member
---     who is already out may open or join a new group (the weekly bet is apart).
+--     who is already out may open or join a new group (the weekly bet is apart);
+--   * a user opens at most 3 groups in any 24 hours;
+--   * sets go up by one per call, at least 10 seconds apart; every increase is timestamped.
 --
 -- Closing does not depend on a scheduler: the effective status is computed from the clock
 -- (joining after closes_at is refused, the public list filters by time), and starting,
 -- cancelling with refunds and paying out are done by group_bet_finalize, which is idempotent
 -- and called from sync_group_bet (the app) and sync_due_group_bets (pg_cron, separate file).
 --
--- Money is moved only here, under row locks: the group row first, then profiles in user_id
--- order. Clients cannot write the new tables and can read only their own rows/groups.
+-- Money is moved only here, under row locks. Lock order everywhere: group row(s), then the
+-- profile, then member rows. Clients cannot read or write the new tables directly: every
+-- read and write goes through the SECURITY DEFINER functions below.
 
 begin;
 
@@ -61,6 +64,8 @@ create index if not exists group_bets_open_idx
   on public.group_bets (closes_at) where status = 'recruiting';
 create index if not exists group_bets_running_idx
   on public.group_bets (ends_at) where status = 'running';
+create index if not exists group_bets_creator_idx
+  on public.group_bets (creator_id, created_at);
 
 create table if not exists public.group_bet_members (
   id uuid primary key default gen_random_uuid(),
@@ -85,13 +90,15 @@ create table if not exists public.group_bet_marks (
   day_index smallint not null check (day_index between 0 and 6),
   sets_done smallint not null default 0 check (sets_done between 0 and 3),
   completed boolean generated always as (sets_done >= 3) stored,
+  -- When each increase happened (server clock, latest 50), for manual review of suspicious days.
+  set_times timestamptz[] not null default '{}',
   updated_at timestamptz not null default now(),
   constraint group_bet_marks_pkey primary key (member_id, day_index)
 );
 
 -- ---------------------------------------------------------------------------
--- 2. Row level security: read-only, own rows / own groups. All writes go through
---    the SECURITY DEFINER functions below.
+-- 2. No direct access for clients: RLS on, no grants, no policies on purpose. The app
+--    reads and writes only through the RPCs below (they run as the table owner).
 -- ---------------------------------------------------------------------------
 alter table public.group_bets enable row level security;
 alter table public.group_bet_members enable row level security;
@@ -100,30 +107,50 @@ alter table public.group_bet_marks enable row level security;
 revoke all on public.group_bets from public, anon, authenticated;
 revoke all on public.group_bet_members from public, anon, authenticated;
 revoke all on public.group_bet_marks from public, anon, authenticated;
-grant select on public.group_bets to authenticated;
-grant select on public.group_bet_members to authenticated;
-grant select on public.group_bet_marks to authenticated;
 
 drop policy if exists group_bet_members_select_own on public.group_bet_members;
-create policy group_bet_members_select_own on public.group_bet_members
-  for select to authenticated
-  using (user_id = (select auth.uid()));
-
 drop policy if exists group_bets_select_member on public.group_bets;
-create policy group_bets_select_member on public.group_bets
-  for select to authenticated
-  using (exists (
-    select 1 from public.group_bet_members m
-     where m.group_id = group_bets.id and m.user_id = (select auth.uid())
-  ));
-
 drop policy if exists group_bet_marks_select_own on public.group_bet_marks;
-create policy group_bet_marks_select_own on public.group_bet_marks
-  for select to authenticated
-  using (exists (
-    select 1 from public.group_bet_members m
-     where m.id = group_bet_marks.member_id and m.user_id = (select auth.uid())
-  ));
+
+-- ---------------------------------------------------------------------------
+-- 2a. Deleted accounts: the rows stay for the money trail (user_id / creator_id become
+--     null through "on delete set null"), the name they chose does not.
+-- ---------------------------------------------------------------------------
+create or replace function public.group_bet_members_anonymize()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.user_id is null and old.user_id is not null then
+    new.display_name := 'Удалённый игрок';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_group_bet_members_anonymize on public.group_bet_members;
+create trigger trg_group_bet_members_anonymize
+  before update of user_id on public.group_bet_members
+  for each row execute function public.group_bet_members_anonymize();
+
+create or replace function public.group_bets_anonymize_creator()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.creator_id is null and old.creator_id is not null then
+    new.creator_name := 'Удалённый игрок';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_group_bets_anonymize_creator on public.group_bets;
+create trigger trg_group_bets_anonymize_creator
+  before update of creator_id on public.group_bets
+  for each row execute function public.group_bets_anonymize_creator();
 
 -- ---------------------------------------------------------------------------
 -- 3. Internal helpers (not callable by clients).
@@ -161,15 +188,27 @@ as $$
   select floor(extract(epoch from (p_now - p_starts_at)) / 86400)::integer;
 $$;
 
--- Trimmed display name without control characters, at most 40 chars; null if empty.
+-- Display name as others will see it: no zero-width or bidi-override characters (they can
+-- flip or hide text), no control characters, single spaces, at most 24 characters.
+-- Null when nothing readable is left (no letter or digit): the caller falls back.
+-- Character classes use the ICU root collation, so letters of every script count the same
+-- whatever the database locale is.
 create or replace function public.group_bet_clean_name(p_name text)
 returns text
 language sql
 immutable
 set search_path = ''
 as $$
-  select nullif(left(btrim(regexp_replace(
-    regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', '', 'g'), '\s+', ' ', 'g')), 40), '');
+  with cleaned as (
+    select btrim(left(btrim(
+             regexp_replace(
+               regexp_replace(
+                 regexp_replace(left(coalesce(p_name, ''), 200) collate "und-x-icu",
+                   '[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]', '', 'g'),
+                 '[[:cntrl:]]', '', 'g'),
+               '\s+', ' ', 'g')), 24)) collate "und-x-icu" as v
+  )
+  select case when v ~ '[[:alnum:]]' then v end from cleaned;
 $$;
 
 -- 6 characters from A-Z and 2-9 without look-alikes (0/O, 1/I/L): 31 symbols.
@@ -443,6 +482,7 @@ declare
   attempts integer := 0;
   fixed_entry_fee constant integer := 500;
   fixed_max_participants constant integer := 10;
+  max_groups_per_day constant integer := 3;
 begin
   if requester is null then raise exception 'auth_required'; end if;
   if p_join_hours is null or p_join_hours not in (3, 4) then
@@ -454,7 +494,16 @@ begin
     from public.profiles p where p.id = requester for update;
   if not found then raise exception 'profile_not_found'; end if;
 
+  -- Hold the user's open memberships, so a set logged at the very end of a day
+  -- (log_group_set locks the same row) cannot make them active again while we decide.
+  perform 1 from public.group_bet_members m
+   where m.user_id = requester and m.settled_at is null
+   for update;
   if public.group_bet_user_busy(requester, t) then raise exception 'already_in_group_bet'; end if;
+  if (select count(*) from public.group_bets gb
+       where gb.creator_id = requester and gb.created_at > t - interval '24 hours') >= max_groups_per_day then
+    raise exception 'too_many_groups';
+  end if;
   if bal < fixed_entry_fee then raise exception 'insufficient_balance'; end if;
 
   clean_name := coalesce(public.group_bet_clean_name(p_display_name),
@@ -525,6 +574,10 @@ begin
   select p.balance, p.display_name into bal, profile_name
     from public.profiles p where p.id = requester for update;
   if not found then raise exception 'profile_not_found'; end if;
+  -- Same as in create_group_bet: no set may land in another group while we decide.
+  perform 1 from public.group_bet_members m
+   where m.user_id = requester and m.settled_at is null
+   for update;
   if public.group_bet_user_busy(requester, t) then raise exception 'already_in_group_bet'; end if;
   if bal < g.entry_fee then raise exception 'insufficient_balance'; end if;
 
@@ -571,12 +624,15 @@ begin
      where g.status = 'recruiting'
        and g.closes_at > now()
        and c.n < g.max_participants
-     order by g.closes_at asc, g.id
+     -- Groups that already have people first; lone groups sink to the bottom.
+     order by c.n desc, g.closes_at asc, g.id
      limit 50;
 end;
 $$;
 
-create or replace function public.get_my_group_bets()
+-- The result type grew (my_settled, server_now); replace any earlier version.
+drop function if exists public.get_my_group_bets();
+create function public.get_my_group_bets()
 returns table(
   group_id uuid,
   invite_code text,
@@ -589,10 +645,11 @@ returns table(
   max_participants integer,
   my_status text,
   my_payout integer,
-  my_days jsonb
+  my_days jsonb,
+  my_settled boolean,       -- my money for this group is final: paid, refunded or lost
+  server_now timestamptz    -- server clock, for countdowns on a phone with a wrong clock
 )
 language plpgsql
-stable
 security definer
 set search_path = public
 as $$
@@ -607,7 +664,8 @@ begin
            public.group_bet_status(g.status, g.closes_at, g.ends_at, c.n, t),
            g.created_at, g.closes_at, g.starts_at, g.ends_at,
            c.n, g.max_participants::integer,
-           r.status, r.payout, to_jsonb(r.days)
+           r.status, r.payout, to_jsonb(r.days),
+           r.settled, clock_timestamp()
       from public.group_bet_members me
       join public.group_bets g on g.id = me.group_id
      cross join lateral (
@@ -648,7 +706,8 @@ begin
 end;
 $$;
 
--- p_sets_done is the new total for the current day (0..3); it may go down.
+-- p_sets_done is the new total for the current day (0..3). It may go down freely; it may go
+-- up only by one per call, and at least 10 seconds after the member's previous increase.
 create or replace function public.log_group_set(p_group_id uuid, p_sets_done integer)
 returns table(day_index integer, sets_done integer, completed boolean)
 language plpgsql
@@ -658,12 +717,18 @@ as $$
 #variable_conflict use_column
 declare
   requester uuid := auth.uid();
-  t timestamptz := now();
+  t timestamptz;
   g public.group_bets%rowtype;
   mem public.group_bet_members%rowtype;
   n integer;
   d integer;
+  cur public.group_bet_marks%rowtype;
+  cur_sets integer := 0;
+  times timestamptz[] := '{}';
+  last_increase timestamptz;
   saved public.group_bet_marks%rowtype;
+  min_gap constant interval := interval '10 seconds';
+  max_times constant integer := 50;
 begin
   if requester is null then raise exception 'auth_required'; end if;
   if p_sets_done is null or p_sets_done < 0 or p_sets_done > 3 then
@@ -673,10 +738,15 @@ begin
   -- Share lock: marks wait for a running payout, and a payout waits for marks in flight.
   select * into g from public.group_bets gb where gb.id = p_group_id for share;
   if not found then raise exception 'group_not_found'; end if;
+  -- The member row lock also serialises this call with create/join_group_bet of the same user.
   select * into mem from public.group_bet_members m
    where m.group_id = g.id and m.user_id = requester
    for update;
   if not found then raise exception 'not_a_member'; end if;
+
+  -- Read the clock only now, after the locks: a call that waited past the end of a day must
+  -- not log that day (now() would still be the start of this transaction).
+  t := clock_timestamp();
 
   select count(*)::integer into n from public.group_bet_members m where m.group_id = g.id;
   if public.group_bet_status(g.status, g.closes_at, g.ends_at, n, t) <> 'running' then
@@ -693,10 +763,31 @@ begin
     raise exception 'participant_out';
   end if;
 
-  insert into public.group_bet_marks as mk (member_id, day_index, sets_done, updated_at)
-  values (mem.id, d, p_sets_done, t)
+  select * into cur from public.group_bet_marks mk where mk.member_id = mem.id and mk.day_index = d;
+  if found then
+    cur_sets := cur.sets_done;
+    times := cur.set_times;
+  end if;
+
+  if p_sets_done > cur_sets + 1 then raise exception 'invalid_sets'; end if;
+  if p_sets_done > cur_sets then
+    select max(st) into last_increase
+      from public.group_bet_marks mk, unnest(mk.set_times) st
+     where mk.member_id = mem.id;
+    if last_increase is not null and t < last_increase + min_gap then
+      raise exception 'set_too_soon';
+    end if;
+    times := times || t;
+    if cardinality(times) > max_times then
+      times := times[cardinality(times) - max_times + 1:];
+    end if;
+  end if;
+
+  insert into public.group_bet_marks as mk (member_id, day_index, sets_done, set_times, updated_at)
+  values (mem.id, d, p_sets_done, times, t)
   on conflict on constraint group_bet_marks_pkey
-  do update set sets_done = excluded.sets_done, updated_at = excluded.updated_at
+  do update set sets_done = excluded.sets_done, set_times = excluded.set_times,
+                updated_at = excluded.updated_at
   returning * into saved;
 
   return query select saved.day_index::integer, saved.sets_done::integer, saved.completed;
@@ -774,6 +865,8 @@ $$;
 -- 5. Who may call what. Supabase grants EXECUTE on new functions to anon and
 --    authenticated by default, so every function is set explicitly.
 -- ---------------------------------------------------------------------------
+revoke all on function public.group_bet_members_anonymize() from public, anon, authenticated;
+revoke all on function public.group_bets_anonymize_creator() from public, anon, authenticated;
 revoke all on function public.group_bet_status(text, timestamptz, timestamptz, integer, timestamptz) from public, anon, authenticated;
 revoke all on function public.group_bet_day_index(timestamptz, timestamptz) from public, anon, authenticated;
 revoke all on function public.group_bet_clean_name(text) from public, anon, authenticated;
