@@ -12,7 +12,8 @@
 --   * shared pot: everyone who did all 7 days gets the own fee back plus an equal share of the
 --     fees of those who did not (integer division, the remainder stays with the app);
 --     nobody did it: the fees stay with the app; winners also get 150 XP;
---   * a user is in at most one recruiting or running group at a time (the weekly bet is apart).
+--   * a user is an active member of at most one recruiting or running group at a time; a member
+--     who is already out may open or join a new group (the weekly bet is apart).
 --
 -- Closing does not depend on a scheduler: the effective status is computed from the clock
 -- (joining after closes_at is refused, the public list filters by time), and starting,
@@ -191,7 +192,8 @@ begin
 end;
 $$;
 
--- Is the user already in a group that is recruiting or running (by the clock)?
+-- Is the user still playing somewhere: an active member (not out) of a group that is
+-- recruiting or running by the clock? Out, refunded, won or lost members are free.
 create or replace function public.group_bet_user_busy(p_user uuid, p_now timestamptz)
 returns boolean
 language sql
@@ -203,12 +205,26 @@ as $$
     select 1
       from public.group_bet_members m
       join public.group_bets g on g.id = m.group_id
+     cross join lateral (
+       select public.group_bet_status(
+                g.status, g.closes_at, g.ends_at,
+                (select count(*)::integer from public.group_bet_members x where x.group_id = g.id),
+                p_now) as eff
+     ) s
      where m.user_id = p_user
+       and m.settled_at is null
        and g.status in ('recruiting', 'running')
-       and public.group_bet_status(
-             g.status, g.closes_at, g.ends_at,
-             (select count(*)::integer from public.group_bet_members x where x.group_id = g.id),
-             p_now) in ('recruiting', 'running')
+       and s.eff in ('recruiting', 'running')
+       -- Out: a day already over with fewer than 3 sets (same rule as log_group_set).
+       and not (
+         s.eff = 'running'
+         and exists (
+           select 1
+             from generate_series(0, public.group_bet_day_index(g.starts_at, p_now) - 1) d
+             left join public.group_bet_marks mk on mk.member_id = m.id and mk.day_index = d
+            where coalesce(mk.sets_done, 0) < 3
+         )
+       )
   );
 $$;
 

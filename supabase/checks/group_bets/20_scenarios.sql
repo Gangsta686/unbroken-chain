@@ -134,7 +134,18 @@ set role authenticated;
 select t.login(5);
 select t.expect_error(format('select * from public.log_group_set(%L, 3)', :'g1'), 'participant_out');
 select t.eq((select my_status from public.get_my_group_bets() where group_id = :'g1'), 'out', 'user 5 is out after a short day 0');
+-- an out member is free again: opens a new group while G1 is still running
+select group_id as gx, invite_code as cx, new_balance as b from public.create_group_bet(3, 'Пятый') \gset
+select t.eq(:'b', '0', 'out member 5 opened GX with the last 500');
 select t.expect_error($$select * from public.create_group_bet(3, 'x')$$, 'already_in_group_bet');
+-- active members of G1 are still busy
+select t.login(1);
+select t.expect_error($$select * from public.create_group_bet(3, 'x')$$, 'already_in_group_bet');
+select t.expect_error(format('select * from public.join_group_bet(%L, %L)', :'cx', 'x'), 'already_in_group_bet');
+select t.login(7);   -- skips day 1, but day 1 is not over yet: still active
+select t.expect_error(format('select * from public.join_group_bet(%L, %L)', :'cx', 'x'), 'already_in_group_bet');
+select t.login(8);   -- has not logged today yet: still active
+select t.expect_error($$select * from public.create_group_bet(4, 'x')$$, 'already_in_group_bet');
 select t.login(1);
 select t.eq((select day_index::text from public.log_group_set(:'g1', 3)), '1', 'day index 1');
 select t.log_many(:'g1', '{"2":3,"3":3,"4":3,"6":3,"8":3,"9":3,"10":3}');
@@ -146,6 +157,9 @@ set role authenticated;
 select t.log_many(:'g1', '{"1":3,"2":3,"3":3,"6":3,"8":3,"9":3,"10":3}');
 select t.login(7);
 select t.expect_error(format('select * from public.log_group_set(%L, 3)', :'g1'), 'participant_out');
+select t.eq((select group_id::text || ' ' || new_balance from public.join_group_bet(:'cx', 'Седьмой')), :'gx' || ' 0', 'out member 7 joins another group');
+select t.login(5);   -- now an active member of GX (recruiting): busy again
+select t.expect_error($$select * from public.create_group_bet(3, 'x')$$, 'already_in_group_bet');
 reset role;
 select t.set_day(:'g1', 3);
 set role authenticated;
@@ -203,8 +217,18 @@ select t.eq((select string_agg(display_name || ':' || days_completed || ':' || s
             'U10:5:lost U3:7:won U6:6:lost U7:1:lost U8:3:lost U9:4:lost User 4:2:lost User 5:0:lost Алиса:7:won Боб:7:won',
             'members after payout');
 reset role;
-select t.eq(string_agg(t.balance(n)::text, ',' order by n), '2166,2166,2166,0,500,500,500,500,500,500', 'balances of users 1-10')
+select t.eq(string_agg(t.balance(n)::text, ',' order by n), '2166,2166,2166,0,0,500,0,500,500,500', 'balances of users 1-10 (5 and 7 staked in GX)')
   from generate_series(1, 10) n;
+set role authenticated;
+select t.login(5);
+select t.eq((select status || ' ' || my_payout || ' ' || new_balance from public.sync_group_bet(:'g1')), 'finished 0 0', 'user 5: G1 settled as a loser');
+select t.eq((select string_agg(status || ' ' || my_status || ' ' || my_payout, ',' order by created_at desc) from public.get_my_group_bets()),
+            'recruiting active 0,finished lost 0', 'user 5: GX active, G1 lost');
+select t.login(7);
+select t.eq((select string_agg(status || ' ' || my_status || ' ' || my_payout, ',' order by created_at desc) from public.get_my_group_bets()),
+            'recruiting active 0,finished lost 0', 'user 7: GX active, G1 lost');
+reset role;
+select t.eq((select count(*) || ' ' || sum(entry_fee) from public.group_bet_members where group_id = :'gx' and settled_at is null), '2 1000', 'GX holds the stakes of 5 and 7');
 select t.eq(t.xp(1) || '/' || t.level(1) || ' ' || t.xp(2) || '/' || t.level(2) || ' ' || t.xp(6) || '/' || t.level(6),
             '150/2 150/2 0/1', 'winners +150 XP, level recomputed');
 select t.eq((select status || ' ' || winners_count || ' ' || prize_pool || ' ' || house_take from public.group_bets where id = :'g1'),
