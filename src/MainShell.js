@@ -19,6 +19,7 @@ import { colors, createStyles } from './theme';
 export function MainShell() {
   const { t } = useSession();
   const [tab, setTab] = useState('today');
+  const [betTab, setBetTab] = useState('weekly'); // kept here: the camera and top-up replace the Bet screen
   const [overlay, setOverlay] = useState(null); // 'topup' | 'security' | 'coach' | null
   const [coachSet, setCoachSet] = useState(null); // {exerciseKey, target, unit, setNumber, source} for 'coach'
   const [isEditorOpen, setEditorOpen] = useState(false);
@@ -67,7 +68,7 @@ export function MainShell() {
       />
     ),
     habits: <HabitsScreen isEditorOpen={isEditorOpen} onOpenEditor={() => setEditorOpen(true)} onCloseEditor={() => setEditorOpen(false)} />,
-    bet: <BetScreen onOpenTopUp={openTopUp} onOpenCoach={openCoach} />,
+    bet: <BetScreen onOpenTopUp={openTopUp} onOpenCoach={openCoach} tab={betTab} onChangeTab={setBetTab} />,
     rating: <RatingScreen isActive={tab === 'rating'} />,
     profile: <ProfileScreen onOpenTopUp={openTopUp} onOpenSecurity={openSecurity} />,
   };

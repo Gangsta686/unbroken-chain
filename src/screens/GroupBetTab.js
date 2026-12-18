@@ -2,7 +2,7 @@
 // to get into one: create a group, join by code, or pick an open group from the list.
 
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Share, View } from 'react-native';
+import { ActivityIndicator, AppState, Share, View } from 'react-native';
 import { AppText } from '../components/AppText';
 import { Button } from '../components/Button';
 import { Card } from '../components/Layout';
@@ -21,26 +21,29 @@ import {
   RecruitingTicket,
   ResultCard,
   RunningTicket,
-  clockTime,
 } from './GroupBetParts';
 import { useSession } from '../state/SessionContext';
 import { useData } from '../state/DataContext';
 import { useGroupBet } from '../state/GroupBetContext';
-import { exerciseForGroupDay, normalizeInviteCode } from '../../lib/groupBetUtils';
+import { exerciseForGroupDay, formatDuration, normalizeInviteCode } from '../../lib/groupBetUtils';
 import { colors, createStyles, space } from '../theme';
 
 const OPEN_LIST_REFRESH_MS = 60 * 1000;
-// After these errors the sheet stays open: the person can top up or try again.
-const KEEP_SHEET_OPEN = new Set(['insufficient_balance', 'network', 'unknown', null]);
+// While my group recruits, the creator sees people join: my groups and the players are re-read.
+const RECRUITING_REFRESH_MS = 30 * 1000;
+
+const isAppActive = () => AppState.currentState === 'active';
 
 export function GroupBetTab({ onOpenTopUp, onOpenCoach }) {
-  const { t, user } = useSession();
+  const { t } = useSession();
   const { profile } = useData();
   const group = useGroupBet();
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [joinTarget, setJoinTarget] = useState(null); // {code, group?}
-  const { reload, mine, today, members } = group;
+  const [sheetError, setSheetError] = useState(null); // text shown inside the open sheet
+  const { reload, reloadMine, reloadOpen, mine, today, members } = group;
   const hasGroup = Boolean(mine);
+  const isRecruiting = hasGroup && group.phase === 'recruiting';
 
   // Fresh data when the tab opens; while there is no group the open list is re-read every minute.
   useEffect(() => {
@@ -48,38 +51,70 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach }) {
   }, [reload]);
   useEffect(() => {
     if (hasGroup) return undefined;
-    const id = setInterval(reload, OPEN_LIST_REFRESH_MS);
+    const id = setInterval(() => isAppActive() && reloadOpen(), OPEN_LIST_REFRESH_MS);
     return () => clearInterval(id);
-  }, [hasGroup, reload]);
-
-  const balance = profile?.balance ?? 0;
-  const defaultName = profile?.display_name || user?.email?.split('@')[0] || '';
-
-  const topUp = () => {
+  }, [hasGroup, reloadOpen]);
+  // In a group now (created, joined, or the server says so after an error): the sheets are gone.
+  useEffect(() => {
+    if (!hasGroup) return;
     setCreateOpen(false);
     setJoinTarget(null);
+    setSheetError(null);
+  }, [hasGroup]);
+  useEffect(() => {
+    if (!isRecruiting) return undefined;
+    const id = setInterval(() => isAppActive() && reloadMine(), RECRUITING_REFRESH_MS);
+    return () => clearInterval(id);
+  }, [isRecruiting, reloadMine]);
+
+  const balance = profile?.balance ?? 0;
+  // Empty means "my profile name": the server fills it in.
+  const defaultName = profile?.display_name || '';
+
+  const openCreate = () => {
+    setSheetError(null);
+    setCreateOpen(true);
+  };
+  const openJoin = (target) => {
+    setSheetError(null);
+    setJoinTarget(target);
+  };
+  const closeSheets = () => {
+    setCreateOpen(false);
+    setJoinTarget(null);
+    setSheetError(null);
+  };
+
+  const topUp = () => {
+    closeSheets();
     onOpenTopUp();
   };
 
+  // On an error the sheet stays open and says what went wrong above its button.
   const create = async (input) => {
+    setSheetError(null);
     const res = await group.create(input);
-    if (res.ok || !KEEP_SHEET_OPEN.has(res.code)) setCreateOpen(false);
+    if (res.ok) closeSheets();
+    else setSheetError(res.message);
   };
 
   const join = async (input) => {
+    setSheetError(null);
     const res = await group.join(input);
-    if (res.ok || !KEEP_SHEET_OPEN.has(res.code)) setJoinTarget(null);
+    if (res.ok) closeSheets();
+    else setSheetError(res.message);
   };
 
   const joinByCode = (code) => {
     const listed = group.open.find((g) => normalizeInviteCode(g.inviteCode) === code) ?? null;
-    setJoinTarget({ code, group: listed });
+    openJoin({ code, group: listed });
   };
 
   const share = async () => {
     if (!mine) return;
+    const time = formatDuration(t, mine.closesAt - Date.now());
     try {
-      await Share.share({ message: t('groupBet.shareMessage', { code: mine.inviteCode, time: clockTime(mine.closesAt) }) });
+      await Share.share({ message: t('groupBet.shareMessage', { code: mine.inviteCode, time }) });
     } catch {
       // the share sheet was closed or is not available
     }
@@ -90,20 +125,24 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach }) {
       <CreateGroupSheet
         t={t}
         isOpen={isCreateOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={closeSheets}
         balance={balance}
         defaultName={defaultName}
         isBusy={group.busy}
+        errorText={isCreateOpen ? sheetError : null}
+        onEdit={() => setSheetError(null)}
         onCreate={create}
         onTopUp={topUp}
       />
       <JoinGroupSheet
         t={t}
         target={joinTarget}
-        onClose={() => setJoinTarget(null)}
+        onClose={closeSheets}
         balance={balance}
         defaultName={defaultName}
         isBusy={group.busy}
+        errorText={joinTarget ? sheetError : null}
+        onEdit={() => setSheetError(null)}
         onJoin={join}
         onTopUp={topUp}
       />
@@ -150,7 +189,7 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach }) {
     return (
       <View style={styles.stack}>
         {errorCard}
-        <RunningTicket t={t} group={mine} today={today} phase={group.phase} isOut={false} stillIn={stillIn} />
+        <RunningTicket t={t} group={mine} today={today} phase={group.phase} stillIn={stillIn} />
         {group.canLogSets ? (
           <TaskCard
             t={t}
@@ -195,13 +234,13 @@ export function GroupBetTab({ onOpenTopUp, onOpenCoach }) {
     <View style={styles.stack}>
       {errorCard}
       {out ? <OutCard t={t} group={out} stillIn={outStillIn} /> : null}
-      {result ? <ResultCard t={t} group={result} isSettled={group.isSettled(result.id)} /> : null}
+      {result ? <ResultCard t={t} group={result} isSettled={group.isSettled(result)} /> : null}
       {!out && result?.status === 'finished' && members.length > 0 ? (
         <GroupBoard t={t} members={members} dayIndex={-1} isRunning={false} count={result.participants} max={result.maxParticipants} />
       ) : null}
-      <IntroCard t={t} onCreate={() => setCreateOpen(true)} />
+      <IntroCard t={t} onCreate={openCreate} />
       <JoinByCodeCard t={t} onSubmit={joinByCode} />
-      <OpenGroupsList t={t} open={group.open} onJoin={(g) => setJoinTarget({ code: g.inviteCode, group: g })} />
+      <OpenGroupsList t={t} open={group.open} onJoin={(g) => openJoin({ code: g.inviteCode, group: g })} />
       {history}
       {sheets}
     </View>

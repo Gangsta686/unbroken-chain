@@ -181,7 +181,7 @@ function StatusLine({ tone, text }) {
  * @param {{exerciseKey: string, target: number, unit: 'reps'|'seconds', setNumber: number, totalSets: number,
  *   onCancel: () => void, onCounted: () => void, onDone: () => void}} props
  */
-export function CoachScreen({ exerciseKey, target, unit, setNumber, totalSets, onCancel, onCounted, onDone }) {
+function CoachScreenView({ exerciseKey, target, unit, setNumber, totalSets, onCancel, onCounted, onDone }) {
   const { t } = useSession();
   const lock = useLock();
   const insets = useSafeAreaInsets();
@@ -693,3 +693,7 @@ const styles = createStyles(() => ({
   },
   buttonPressed: { backgroundColor: VIDEO.buttonPressed, transform: [{ scale: PRESS_SCALE }] },
 }));
+
+// Memoised: CoachGate re-renders on every bet or group update (loads, clock ticks); its props to
+// this screen are stable, so the camera screen does not re-render with them.
+export const CoachScreen = React.memo(CoachScreenView);

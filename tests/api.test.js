@@ -129,7 +129,7 @@ test('group bet RPCs send the contract parameter names and shape the answers', a
     { data: [{ group_id: 'g1', invite_code: 'K7M2QX', closes_at: '2026-12-18T13:00:00Z', new_balance: 750 }], error: null },
     { data: [{ group_id: 'g1', closes_at: '2026-12-18T13:00:00Z', new_balance: 250 }], error: null },
     { data: [{ group_id: 'g1', invite_code: 'K7M2QX', creator_name: 'Оля', participants: 2, max_participants: 10, closes_at: '2026-12-18T13:00:00Z', is_member: false }], error: null },
-    { data: [{ group_id: 'g1', status: 'running', my_days: [3, 1], my_status: 'active' }], error: null },
+    { data: [{ group_id: 'g1', status: 'running', my_days: [3, 1], my_status: 'active', my_settled: false, server_now: '2026-12-18T12:00:00Z' }], error: null },
     { data: [{ display_name: 'Оля', days_completed: 1, status: 'active', is_me: false }], error: null },
     { data: [{ day_index: 1, sets_done: 2, completed: false }], error: null },
     { data: [{ status: 'finished', my_payout: 625, new_balance: 1875 }], error: null },
@@ -150,6 +150,8 @@ test('group bet RPCs send the contract parameter names and shape the answers', a
   const mine = await api.fetchMyGroupBets(client);
   assert.equal(client.calls[3].rpc, 'get_my_group_bets');
   assert.deepEqual(mine[0].myDays, [3, 1, 0, 0, 0, 0, 0]);
+  assert.equal(mine[0].mySettled, false);
+  assert.equal(mine[0].serverNow, Date.parse('2026-12-18T12:00:00Z'));
 
   const members = await api.fetchGroupBetMembers(client, 'g1');
   assert.deepEqual(client.calls[4], { rpc: 'get_group_bet_members', params: { p_group_id: 'g1' } });
@@ -166,7 +168,8 @@ test('group bet RPCs send the contract parameter names and shape the answers', a
 
 test('group bet errors keep their own codes', async () => {
   for (const code of ['group_not_found', 'recruitment_closed', 'group_full', 'already_in_group_bet', 'invalid_join_hours',
-    'not_a_member', 'group_not_running', 'participant_out', 'invalid_sets', 'insufficient_balance', 'already_joined']) {
+    'not_a_member', 'group_not_running', 'participant_out', 'invalid_sets', 'insufficient_balance', 'already_joined',
+    'too_many_groups', 'set_too_soon']) {
     const client = fakeClient([{ data: null, error: { message: code } }]);
     await assert.rejects(api.joinGroupBet(client, { code: 'X', name: 'Y' }), (err) => err.code === code);
   }

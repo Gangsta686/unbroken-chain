@@ -1,6 +1,10 @@
 // Group bet: my groups, the open groups anyone can join, and the members of the group on screen.
 // Fees, payouts, closing recruitment and who is out are decided by server RPCs; the app asks the
-// server to settle a group (sync_group_bet) when its time is up, on load and when the app comes back.
+// server to settle a decided group (sync_group_bet) while my money for it has not moved yet.
+//
+// Times: the server sends its clock (server_now) with my groups. The difference to the phone's
+// clock is measured on every read, and all group times are moved to the phone's clock, so every
+// countdown and the day of the bet match the server even when the phone's clock is off.
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -11,15 +15,22 @@ import {
   activeGroup,
   currentGroupDay,
   groupErrorCode,
+  groupNotice,
   groupPhase,
   groupsToSync,
+  isGroupSettled,
   latestResult,
+  measureClockOffset,
   myEffectiveStatus,
   needsSync,
   nextBoundary,
+  nextClockOffset,
+  nextSetsStep,
   normalizeInviteCode,
   outGroups,
   pastGroups,
+  serverNowOf,
+  shiftGroupTimes,
   sortMembers,
 } from '../../lib/groupBetUtils';
 import { haptic } from '../../lib/haptics';
@@ -27,6 +38,7 @@ import { rub } from '../format';
 import { useSession } from './SessionContext';
 import { useData } from './DataContext';
 import { useToast } from './ToastContext';
+import { useLock } from './LockContext';
 import { messageFor } from './errorMessage';
 
 const GroupBetContext = createContext(null);
@@ -36,6 +48,10 @@ const BOUNDARY_SLACK_MS = 1500;
 // When the server has not caught up after a boundary, ask again after this long.
 const RETRY_MS = 15 * 1000;
 const MAX_TIMER_MS = 6 * 60 * 60 * 1000;
+// Toasts kept while the app was locked or away are shown one after another, a little apart.
+const TOAST_GAP_MS = 3600;
+// After coming back, wait for the lock to cover the screen (if it will) before showing them.
+const RESUME_SETTLE_MS = 600;
 
 /** Group texts first (they differ from the weekly bet's), then the app's usual messages. */
 export function groupMessageFor(t, error) {
@@ -45,16 +61,35 @@ export function groupMessageFor(t, error) {
   return text === key ? messageFor(t, error) : text;
 }
 
+/** The toast for a groupNotice: money is "paid" only once the server has settled it. */
+function noticeToast(t, notice) {
+  if (notice.kind === 'started') return { kind: 'success', text: t('groupBet.startedToast') };
+  if (notice.kind === 'cancelled') {
+    return { kind: 'info', text: t(notice.settled ? 'groupBet.cancelledToast' : 'groupBet.cancelledPendingToast') };
+  }
+  if (notice.kind === 'won') {
+    const amount = rub(notice.amount);
+    return notice.settled
+      ? { kind: 'success', text: t('groupBet.wonToast', { amount }), isWin: true }
+      : { kind: 'success', text: t('groupBet.wonPendingToast', { amount }) };
+  }
+  return { kind: 'info', text: t('groupBet.lostToast') };
+}
+
 const withDay = (group, index, sets) => {
   const myDays = group.myDays.slice();
   myDays[index] = sets;
-  return { ...group, myDays: Object.freeze(myDays) };
+  return Object.freeze({ ...group, myDays: Object.freeze(myDays) });
 };
+
+const clampSets = (value) => Math.max(0, Math.min(SETS_PER_DAY, Math.floor(Number(value) || 0)));
 
 export function GroupBetProvider({ children }) {
   const { user, t } = useSession();
   const { applyProfilePatch, refreshProfile } = useData();
   const { showToast } = useToast();
+  const lock = useLock();
+  const isHidden = Boolean(lock.settings.enabled && (lock.isLocked || lock.isCovered));
   const userId = user?.id ?? null;
 
   const [groups, setGroups] = useState([]);
@@ -63,15 +98,20 @@ export function GroupBetProvider({ children }) {
   const [status, setStatus] = useState('idle'); // idle | loading | ready | error
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
-  const groupsRef = useRef(groups);
-  groupsRef.current = groups;
   const [loadError, setLoadError] = useState(null);
   const loadingRef = useRef(null);
-  const againRef = useRef(false);
+  const againRef = useRef(null); // null | 'mine' | 'all': another read asked for while one runs
+  const knownRef = useRef(null); // my groups as of the last notices (null before the first read)
   const lastSyncAt = useRef(new Map());
   const settledIds = useRef(new Set());
+  const offsetRef = useRef(0); // server clock minus phone clock, ms
   const setsInFlight = useRef(null);
   const queuedSets = useRef(null);
+  const markRef = useRef(null); // {groupId, dayIndex} of the last set tapped
+  const markSeq = useRef(0); // grows with every set tap and every answer to one
+  const hiddenRef = useRef(isHidden);
+  const pendingToasts = useRef([]);
+  const toastTimer = useRef(null);
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
@@ -85,20 +125,61 @@ export function GroupBetProvider({ children }) {
     [showToast]
   );
 
-  /** Tells the person what happened to their group while they were away (once, on the change). */
-  const announce = useCallback(
-    (before, after) => {
-      if (!before || !after || before.status === after.status) return;
-      const tr = tRef.current;
-      if (after.status === 'running') showToast('success', tr('groupBet.startedToast'));
-      else if (after.status === 'cancelled') showToast('info', tr('groupBet.cancelledToast'));
-      else if (after.status === 'finished' && after.myStatus === 'won') {
-        haptic.success();
-        showToast('success', tr('groupBet.wonToast', { amount: rub(after.myPayout) }));
-      } else if (after.status === 'finished') showToast('info', tr('groupBet.lostToast'));
+  // ---- Toasts about money and results: never over the lock screen or while the app is away ----
+
+  const canShowNow = () => !hiddenRef.current && AppState.currentState === 'active';
+
+  const showPending = useCallback(() => {
+    if (toastTimer.current || !canShowNow()) return;
+    const step = () => {
+      toastTimer.current = null;
+      if (!canShowNow()) return;
+      const next = pendingToasts.current.shift();
+      if (!next) return;
+      if (next.isWin) haptic.success();
+      showToast(next.kind, next.text);
+      if (pendingToasts.current.length > 0) toastTimer.current = setTimeout(step, TOAST_GAP_MS);
+    };
+    step();
+  }, [showToast]);
+
+  const notify = useCallback(
+    (toast) => {
+      pendingToasts.current.push(toast);
+      showPending();
     },
-    [showToast]
+    [showPending]
   );
+
+  useEffect(() => {
+    hiddenRef.current = isHidden;
+    if (!isHidden) showPending();
+  }, [isHidden, showPending]);
+
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  // ---- Reading ----
+
+  const toPhoneClock = useCallback((list) => list.map((g) => shiftGroupTimes(g, offsetRef.current)), []);
+
+  /** Updates the clock offset from a get_my_group_bets answer and returns the rows on the phone's clock. */
+  const readMine = useCallback(async () => {
+    const sentAt = Date.now();
+    const rows = await api.fetchMyGroupBets(supabase);
+    const measured = measureClockOffset(serverNowOf(rows), sentAt, Date.now());
+    offsetRef.current = nextClockOffset(offsetRef.current, measured);
+    return toPhoneClock(rows);
+  }, [toPhoneClock]);
+
+  // A set tapped while a read was on its way is newer than what the read brought: keep it.
+  const keepMarks = useCallback((list, prev, seqAtStart) => {
+    const mark = markRef.current;
+    if (!mark || (!setsInFlight.current && markSeq.current === seqAtStart)) return list;
+    const local = prev.find((g) => g.id === mark.groupId);
+    if (!local) return list;
+    const sets = local.myDays[mark.dayIndex];
+    return list.map((g) => (g.id === mark.groupId && g.status === 'running' ? withDay(g, mark.dayIndex, sets) : g));
+  }, []);
 
   const loadMembers = useCallback(async (groupId) => {
     if (!groupId) {
@@ -113,79 +194,123 @@ export function GroupBetProvider({ children }) {
     }
   }, []);
 
-  // One load at a time. A call made while one runs makes it read once more when it is done
-  // (so a create or join never sees data from before it) and resolves after that second read.
-  const load = useCallback(async () => {
-    if (!userId) return undefined;
-    if (loadingRef.current) {
-      againRef.current = true;
-      return loadingRef.current;
-    }
-    const run = async () => {
-      setStatus((s) => (s === 'ready' ? s : 'loading'));
-      try {
-        const before = groupsRef.current;
-        let [list, openList] = await Promise.all([api.fetchMyGroupBets(supabase), api.listOpenGroupBets(supabase)]);
-        const now = Date.now();
-        // The server reports a group's status by the clock, but moves money (refunds, payouts) only
-        // in sync_group_bet (or its optional cron). So it is called for my group once its time is
-        // up, and once per session for every decided group (a no-op for settled ones).
-        const toSync = groupsToSync(list, now, {
-          settledIds: settledIds.current,
-          lastTryAt: lastSyncAt.current,
-          minGapMs: RETRY_MS / 2,
-        });
-        let synced = false;
-        for (const g of toSync) {
+  /** Settles decided groups whose money has not moved yet, all at once. True if any call went through. */
+  const syncDecided = useCallback(
+    async (list) => {
+      const now = Date.now();
+      const toSync = groupsToSync(list, now, {
+        settledIds: settledIds.current,
+        lastTryAt: lastSyncAt.current,
+        minGapMs: RETRY_MS / 2,
+      });
+      if (toSync.length === 0) return false;
+      const results = await Promise.all(
+        toSync.map(async (g) => {
           lastSyncAt.current.set(g.id, now);
           try {
-            // eslint-disable-next-line no-await-in-loop -- one group after another, rarely more than one
             const res = await api.syncGroupBet(supabase, g.id);
-            synced = true;
             if (res?.status === 'finished' || res?.status === 'cancelled') settledIds.current.add(g.id);
             if (res?.newBalance !== null && res?.newBalance !== undefined) applyProfilePatch({ balance: res.newBalance });
+            return true;
           } catch {
-            // tried again on a later load; the screen says the result is being worked out
+            // tried again on a later load; the screen says the money is on its way
+            return false;
           }
-        }
-        if (synced) [list, openList] = await Promise.all([api.fetchMyGroupBets(supabase), api.listOpenGroupBets(supabase)]);
-        // Tell the person what happened to their group since the last read.
-        const known = new Map(before.map((g) => [g.id, g]));
-        let decided = false;
-        for (const g of list) {
-          const old = known.get(g.id);
-          if (old && old.status !== g.status) {
-            announce(old, g);
-            if (g.status === 'finished' || g.status === 'cancelled') decided = true;
-          }
-        }
-        // A payout or a refund changes the balance, a win also the XP.
-        if (decided || synced) refreshProfile();
-        setGroups(list);
-        setOpen(openList);
-        setClock(Date.now());
-        setStatus('ready');
-        // The board on screen: my active group, else the group I am out of, else the last result.
-        const at = Date.now();
-        const focus = activeGroup(list, at) ?? outGroups(list, at)[0] ?? latestResult(list, at);
-        await loadMembers(focus?.id ?? null);
-      } catch (error) {
-        // No toast: this also runs in the background at start; the Groups tab shows the error.
-        setLoadError(error);
-        setStatus('error');
+        })
+      );
+      return results.some(Boolean);
+    },
+    [applyProfilePatch]
+  );
+
+  // One read at a time. A call made while one runs makes it read once more when it is done
+  // (so a create or join never sees data from before it) and resolves after that second read.
+  // scope 'mine' reads my groups and the board; 'all' also the open groups.
+  const load = useCallback(
+    async (scope) => {
+      if (!userId) return undefined;
+      const wanted = scope === 'mine' ? 'mine' : 'all';
+      if (loadingRef.current) {
+        againRef.current = againRef.current === 'all' || wanted === 'all' ? 'all' : 'mine';
+        return loadingRef.current;
       }
-    };
-    loadingRef.current = (async () => {
-      do {
-        againRef.current = false;
-        // eslint-disable-next-line no-await-in-loop -- reads run one after another on purpose
-        await run();
-      } while (againRef.current);
-    })().finally(() => {
-      loadingRef.current = null;
-    });
-    return loadingRef.current;
-  }, [userId, applyProfilePatch, refreshProfile, announce, loadMembers]);
+      const run = async (what) => {
+        setStatus((s) => (s === 'ready' ? s : 'loading'));
+        try {
+          const seqAtStart = markSeq.current;
+          const [list, openList] = await Promise.all([readMine(), what === 'all' ? api.listOpenGroupBets(supabase) : null]);
+          // The data goes on screen first; settling money comes after, without blocking it.
+          setGroups((prev) => keepMarks(list, prev, seqAtStart));
+          if (openList) setOpen(toPhoneClock(openList));
+          setClock(Date.now());
+          setStatus('ready');
+          // The board on screen: my active group, else the group I am out of, else the last result.
+          const at = Date.now();
+          const focus = activeGroup(list, at) ?? outGroups(list, at)[0] ?? latestResult(list, at);
+          const boardRead = loadMembers(focus?.id ?? null);
+
+          let latest = list;
+          const synced = await syncDecided(list);
+          if (synced) {
+            try {
+              latest = await readMine();
+              setGroups((prev) => keepMarks(latest, prev, seqAtStart));
+              setClock(Date.now());
+            } catch {
+              // the next read shows it
+            }
+          }
+          // Tell the person what happened to their groups since the last read.
+          const known = knownRef.current ? new Map(knownRef.current.map((g) => [g.id, g])) : null;
+          let hasNews = false;
+          if (known) {
+            for (const g of latest) {
+              const notice = groupNotice(known.get(g.id), g, settledIds.current);
+              if (notice) {
+                notify(noticeToast(tRef.current, notice));
+                if (notice.kind !== 'started') hasNews = true;
+              }
+            }
+          }
+          knownRef.current = latest;
+          // A payout or a refund changes the balance, a win also the XP.
+          if (synced || hasNews) refreshProfile();
+          await boardRead;
+        } catch (error) {
+          // No toast: this also runs in the background at start; the Groups tab shows the error.
+          setLoadError(error);
+          setStatus('error');
+        }
+      };
+      loadingRef.current = (async () => {
+        let next = wanted;
+        while (next) {
+          againRef.current = null;
+          // eslint-disable-next-line no-await-in-loop -- reads run one after another on purpose
+          await run(next);
+          next = againRef.current;
+        }
+      })().finally(() => {
+        loadingRef.current = null;
+      });
+      return loadingRef.current;
+    },
+    [userId, readMine, keepMarks, toPhoneClock, loadMembers, syncDecided, notify, refreshProfile]
+  );
+
+  const reloadMine = useCallback(() => load('mine'), [load]);
+  const reloadAll = useCallback(() => load('all'), [load]);
+
+  /** Only the open groups (the list on the tab while I am not playing). */
+  const reloadOpen = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const list = await api.listOpenGroupBets(supabase);
+      setOpen(toPhoneClock(list));
+    } catch {
+      // the list stays as it was until the next read
+    }
+  }, [userId, toPhoneClock]);
 
   useEffect(() => {
     if (!userId) {
@@ -193,18 +318,27 @@ export function GroupBetProvider({ children }) {
       setOpen([]);
       setMembers({ groupId: null, list: [] });
       setStatus('idle');
+      knownRef.current = null;
+      pendingToasts.current = [];
       return;
     }
-    load();
+    load('all');
   }, [userId, load]);
 
   // Coming back to the app: the group may have started, ended or moved to the next day.
   useEffect(() => {
+    let resumeTimer = null;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') load();
+      if (state !== 'active') return;
+      load('all');
+      clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(showPending, RESUME_SETTLE_MS);
     });
-    return () => sub.remove();
-  }, [load]);
+    return () => {
+      clearTimeout(resumeTimer);
+      sub.remove();
+    };
+  }, [load, showPending]);
 
   // My active group is the main one; a running group I am out of and decided groups come below.
   const mine = useMemo(() => activeGroup(groups, clock), [groups, clock]);
@@ -214,18 +348,30 @@ export function GroupBetProvider({ children }) {
   // or the end of a bet I am out of (its result and payout to the others).
   useEffect(() => {
     const now = Date.now();
-    const watched = [mine, ...left].filter(Boolean);
+    const watched = [...(mine ? [{ g: mine, isOut: false }] : []), ...left.map((g) => ({ g, isOut: true }))];
     if (watched.length === 0) return undefined;
     // A group past its time is waiting for the server: ask again soon. Otherwise wake at the nearest boundary.
-    const isOverdue = watched.some((g) => needsSync(g, now));
-    const next = Math.min(...watched.map((g) => nextBoundary(g, now) ?? Infinity));
+    const isOverdue = watched.some(({ g }) => needsSync(g, now));
+    const next = Math.min(...watched.map(({ g, isOut }) => nextBoundary(g, now, { isOut }) ?? Infinity));
     const wait = isOverdue ? RETRY_MS : Math.min(MAX_TIMER_MS, Math.max(0, next - now + BOUNDARY_SLACK_MS));
     const id = setTimeout(() => {
       setClock(Date.now());
-      load();
+      load('mine');
     }, wait);
     return () => clearTimeout(id);
   }, [mine, left, clock, load]);
+
+  // ---- Create and join: errors go back to the sheet (a toast would be hidden under it) ----
+
+  const failure = useCallback(
+    (error) => {
+      haptic.error();
+      const code = groupErrorCode(error) ?? error?.code ?? null;
+      if (code === 'insufficient_balance') refreshProfile();
+      return { ok: false, code, message: groupMessageFor(tRef.current, error) };
+    },
+    [refreshProfile]
+  );
 
   const create = useCallback(
     async ({ joinHours, name }) => {
@@ -235,17 +381,15 @@ export function GroupBetProvider({ children }) {
         if (res.newBalance !== null) applyProfilePatch({ balance: res.newBalance });
         haptic.success();
         showToast('success', tRef.current('groupBet.created', { code: res.inviteCode ?? '' }));
-        await load();
+        await load('all');
         return { ok: true };
       } catch (error) {
-        reportGroupError(error);
-        if (groupErrorCode(error) === 'insufficient_balance') refreshProfile();
-        return { ok: false, code: groupErrorCode(error) ?? error?.code ?? null };
+        return failure(error);
       } finally {
         setBusy(false);
       }
     },
-    [applyProfilePatch, showToast, load, reportGroupError, refreshProfile]
+    [applyProfilePatch, showToast, load, failure]
   );
 
   const join = useCallback(
@@ -256,21 +400,21 @@ export function GroupBetProvider({ children }) {
         if (res.newBalance !== null) applyProfilePatch({ balance: res.newBalance });
         haptic.success();
         showToast('success', tRef.current('groupBet.joined'));
-        await load();
+        await load('all');
         return { ok: true };
       } catch (error) {
-        reportGroupError(error);
-        const errCode = groupErrorCode(error) ?? error?.code ?? null;
-        if (errCode === 'insufficient_balance') refreshProfile();
+        const res = failure(error);
         // The list may be out of date (closed or full group): read it again.
-        if (errCode === 'recruitment_closed' || errCode === 'group_full' || errCode === 'already_in_group_bet') load();
-        return { ok: false, code: errCode };
+        if (res.code === 'recruitment_closed' || res.code === 'group_full' || res.code === 'already_in_group_bet') load('all');
+        return res;
       } finally {
         setBusy(false);
       }
     },
-    [applyProfilePatch, showToast, load, reportGroupError, refreshProfile]
+    [applyProfilePatch, showToast, load, failure]
   );
+
+  // ---- Today's sets ----
 
   const today = useMemo(() => (mine?.status === 'running' ? currentGroupDay(mine.startsAt, clock) : null), [mine, clock]);
   const todaySets = mine && today ? mine.myDays[today.index] ?? 0 : 0;
@@ -278,32 +422,42 @@ export function GroupBetProvider({ children }) {
   const canLogSets = Boolean(mine && today && myStatus === 'active' && groupPhase(mine, clock) === 'running');
 
   // As in the weekly bet: a tap is shown at once; while a request is on its way the newest value
-  // is queued and sent right after. Resolves once the server has answered: {ok: true, saved} or
+  // is queued and sent right after. The server counts at most one more set per call, so a rise is
+  // sent one set at a time. Resolves once the server has answered: {ok: true, saved} or
   // {ok: false, error}; a call queued behind a request gets that request's outcome.
   const setTodaySets = useCallback(
     async (sets) => {
       if (!mine || !today) return { ok: false, error: null };
       const groupId = mine.id;
       const dayIndex = today.index;
-      const target = Math.max(0, Math.min(SETS_PER_DAY, Math.floor(Number(sets) || 0)));
+      const target = clampSets(sets);
+      markRef.current = { groupId, dayIndex };
+      markSeq.current += 1;
       setGroups((list) => list.map((g) => (g.id === groupId ? withDay(g, dayIndex, target) : g)));
       haptic.light();
       queuedSets.current = target;
       if (setsInFlight.current) return setsInFlight.current;
-      const before = mine.myDays[dayIndex] ?? 0;
+      const before = clampSets(mine.myDays[dayIndex]);
       const wasDone = before >= SETS_PER_DAY;
       const send = async () => {
+        let confirmed = before;
         try {
           let saved = null;
           while (queuedSets.current !== null) {
-            const value = queuedSets.current;
-            queuedSets.current = null;
+            const goal = queuedSets.current;
+            const value = nextSetsStep(goal, confirmed);
+            if (value === goal) queuedSets.current = null;
+            // eslint-disable-next-line no-await-in-loop -- one step after another, the server allows +1 per call
             saved = await api.logGroupSets(supabase, { groupId, sets: value });
+            const done = saved ? clampSets(saved.sets_done) : value;
+            confirmed = done;
+            // The server kept another number (a new day began, or it refused the step): stop here.
+            if (done !== value) queuedSets.current = null;
           }
+          markSeq.current += 1;
           if (saved) {
             const index = Number.isInteger(saved.day_index) ? saved.day_index : dayIndex;
-            const done = Math.max(0, Math.min(SETS_PER_DAY, Number(saved.sets_done) || 0));
-            setGroups((list) => list.map((g) => (g.id === groupId ? withDay(g, index, done) : g)));
+            setGroups((list) => list.map((g) => (g.id === groupId ? withDay(g, index, confirmed) : g)));
           }
           if (Boolean(saved?.completed) !== wasDone) loadMembers(groupId);
           if (saved?.completed && !wasDone) {
@@ -313,10 +467,12 @@ export function GroupBetProvider({ children }) {
           return { ok: true, saved };
         } catch (error) {
           queuedSets.current = null;
-          setGroups((list) => list.map((g) => (g.id === groupId ? withDay(g, dayIndex, before) : g)));
+          markSeq.current += 1;
+          // Back to what the server has (steps that went through stay).
+          setGroups((list) => list.map((g) => (g.id === groupId ? withDay(g, dayIndex, confirmed) : g)));
           reportGroupError(error);
           const code = groupErrorCode(error);
-          if (code === 'participant_out' || code === 'group_not_running' || code === 'not_a_member') load();
+          if (code === 'participant_out' || code === 'group_not_running' || code === 'not_a_member') load('mine');
           return { ok: false, error };
         } finally {
           setsInFlight.current = null;
@@ -329,6 +485,8 @@ export function GroupBetProvider({ children }) {
     },
     [mine, today, showToast, reportGroupError, loadMembers, load]
   );
+
+  const isSettled = useCallback((group) => isGroupSettled(group, settledIds.current), []);
 
   const value = useMemo(() => {
     const out = left[0] ?? null;
@@ -352,16 +510,18 @@ export function GroupBetProvider({ children }) {
       outGroup: mine ? null : out,
       result,
       history,
-      isSettled: (groupId) => settledIds.current.has(groupId),
+      isSettled,
       open,
       members: members.groupId === focusId ? members.list : [],
-      reload: load,
+      reload: reloadAll,
+      reloadMine,
+      reloadOpen,
       create,
       join,
       setTodaySets,
     };
-  }, [status, loadError, t, busy, clock, groups, mine, left, myStatus, today, todaySets, canLogSets, open, members, load, create, join,
-    setTodaySets]);
+  }, [status, loadError, t, busy, clock, groups, mine, left, myStatus, today, todaySets, canLogSets, isSettled, open, members,
+    reloadAll, reloadMine, reloadOpen, create, join, setTodaySets]);
 
   return <GroupBetContext.Provider value={value}>{children}</GroupBetContext.Provider>;
 }

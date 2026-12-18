@@ -158,13 +158,11 @@ test('myEffectiveStatus marks the person out as soon as a past day is unfinished
   assert.equal(g.missedDayIndex([3, 3, 0], 2), -1);
 });
 
-test('currentGroup, latestResult and pastGroups pick the right groups', () => {
+test('latestResult and pastGroups pick the right groups', () => {
   const now = START + 10 * 24 * H;
   const old = group({ group_id: 'old', status: 'finished', my_status: 'won', my_payout: 500, ends_at: new Date(now - 5 * 24 * H).toISOString() });
   const recent = group({ group_id: 'recent', status: 'cancelled', closes_at: new Date(now - H).toISOString() });
   const live = group({ group_id: 'live', status: 'recruiting', created_at: new Date(now).toISOString() });
-  assert.equal(g.currentGroup([old, recent, live]).id, 'live');
-  assert.equal(g.currentGroup([old, recent]), null);
   assert.equal(g.latestResult([old, recent], now).id, 'recent');
   assert.equal(g.latestResult([old], now), null); // ended more than 3 days ago
   assert.deepEqual(g.pastGroups([old, live, recent]).map((x) => x.id), ['recent', 'old']);
@@ -180,7 +178,7 @@ test('resultKind reads how a decided group ended', () => {
   assert.equal(g.resultKind(group({ status: 'running' })), null);
 });
 
-test('joinableGroups hides mine, full and closed groups and sorts by closing time', () => {
+test('joinableGroups hides mine, full and closed groups and keeps the server order', () => {
   const now = START;
   const row = (id, over) => g.mapOpenGroupRow({ group_id: id, invite_code: id, creator_name: id, participants: 2, max_participants: 10, ...over });
   const list = g.joinableGroups(
@@ -193,7 +191,8 @@ test('joinableGroups hides mine, full and closed groups and sorts by closing tim
     ],
     now
   );
-  assert.deepEqual(list.map((x) => x.id), ['soon', 'late']);
+  // The server sorts by the number of players; the app does not sort again.
+  assert.deepEqual(list.map((x) => x.id), ['late', 'soon']);
 });
 
 test('estimatedPayout splits the pool between those still in', () => {
@@ -228,6 +227,8 @@ test('nextBoundary is the end of recruitment, then the end of the current day', 
   const recruiting = group({ status: 'recruiting', closes_at: new Date(START).toISOString() });
   assert.equal(g.nextBoundary(recruiting, START - H), START);
   assert.equal(g.nextBoundary(group(), START + 30 * H), START + 48 * H);
+  // A group I am out of only matters at its end.
+  assert.equal(g.nextBoundary(group(), START + 30 * H, { isOut: true }), START + 7 * 24 * H);
   assert.equal(g.nextBoundary(group(), START + 7 * 24 * H + 1), null); // finishing: sync, no timer
   assert.equal(g.nextBoundary(null, START), null);
 });
@@ -248,21 +249,113 @@ test('every group error has a Russian and an English text', () => {
   }
 });
 
-test('groupsToSync settles my group when its time is up and every decided group once', () => {
+test('groupsToSync asks only for decided groups whose money is not settled (my_settled)', () => {
   const now = START + 8 * 24 * H;
-  const live = group({ group_id: 'live', status: 'recruiting', closes_at: new Date(now + H).toISOString() });
-  const overdue = group({ group_id: 'overdue', status: 'running', ends_at: new Date(now - 1).toISOString() });
-  const done = group({ group_id: 'done', status: 'finished', my_status: 'won', my_payout: 625 });
-  const cancelled = group({ group_id: 'cancelled', status: 'cancelled', my_status: 'refunded' });
-  const all = [live, overdue, done, cancelled];
-  assert.deepEqual(g.groupsToSync(all, now).map((x) => x.id), ['overdue', 'done', 'cancelled']);
-  // Settled groups are not asked again; a recent try waits for the gap.
-  const settledIds = new Set(['done', 'cancelled']);
-  assert.deepEqual(g.groupsToSync(all, now, { settledIds }).map((x) => x.id), ['overdue']);
-  const lastTryAt = new Map([['overdue', now - 1000]]);
-  assert.deepEqual(g.groupsToSync(all, now, { settledIds, lastTryAt, minGapMs: 7500 }), []);
-  assert.deepEqual(g.groupsToSync(all, now + 8000, { settledIds, lastTryAt, minGapMs: 7500 }).map((x) => x.id), ['overdue']);
+  const live = group({ group_id: 'live', status: 'recruiting', closes_at: new Date(now + H).toISOString(), my_settled: false });
+  const overdue = group({ group_id: 'overdue', status: 'running', ends_at: new Date(now - 1).toISOString(), my_settled: false });
+  const done = group({ group_id: 'done', status: 'finished', my_status: 'won', my_payout: 625, my_settled: false });
+  const paid = group({ group_id: 'paid', status: 'finished', my_status: 'won', my_payout: 625, my_settled: true });
+  const cancelled = group({ group_id: 'cancelled', status: 'cancelled', my_status: 'refunded', my_settled: false });
+  const refunded = group({ group_id: 'refunded', status: 'cancelled', my_status: 'refunded', my_settled: true });
+  const all = [live, overdue, done, paid, cancelled, refunded];
+  // Running and recruiting groups move no money; settled groups are left alone.
+  assert.deepEqual(g.groupsToSync(all, now).map((x) => x.id), ['done', 'cancelled']);
+  // The server's my_settled wins over what this session remembers.
+  assert.deepEqual(g.groupsToSync(all, now, { settledIds: new Set(['done']) }).map((x) => x.id), ['done', 'cancelled']);
+  // A recent try waits for the gap.
+  const lastTryAt = new Map([['done', now - 1000]]);
+  assert.deepEqual(g.groupsToSync(all, now, { lastTryAt, minGapMs: 7500 }).map((x) => x.id), ['cancelled']);
+  assert.deepEqual(g.groupsToSync(all, now + 8000, { lastTryAt, minGapMs: 7500 }).map((x) => x.id), ['done', 'cancelled']);
   assert.deepEqual(g.groupsToSync(null, now), []);
+});
+
+test('without my_settled from the server a decided group is synced once per session', () => {
+  const now = START + 8 * 24 * H;
+  const done = group({ group_id: 'done', status: 'finished', my_status: 'won', my_payout: 625 });
+  assert.equal(done.mySettled, null);
+  assert.deepEqual(g.groupsToSync([done], now).map((x) => x.id), ['done']);
+  assert.deepEqual(g.groupsToSync([done], now, { settledIds: new Set(['done']) }), []);
+  assert.equal(g.isGroupSettled(done, new Set(['done'])), true);
+  assert.equal(g.isGroupSettled(group({ status: 'finished', my_settled: true })), true);
+  assert.equal(g.isGroupSettled(group({ status: 'finished', my_settled: false }), new Set(['g-1'])), false);
+});
+
+test('mapMyGroupRow reads my_settled and server_now', () => {
+  const row = group({ my_settled: true, server_now: '2026-12-18T12:00:05Z' });
+  assert.equal(row.mySettled, true);
+  assert.equal(row.serverNow, Date.parse('2026-12-18T12:00:05Z'));
+  assert.equal(group({ my_settled: false }).mySettled, false);
+  assert.equal(group().serverNow, null);
+});
+
+test('clock offset: the server time is compared with the middle of the request', () => {
+  const sent = Date.parse('2026-12-18T12:00:00Z');
+  // The phone is 90 s behind the server; the request took 400 ms.
+  assert.equal(g.measureClockOffset('2026-12-18T12:01:30.200Z', sent, sent + 400), 90 * 1000);
+  // The phone is 5 min ahead.
+  assert.equal(g.measureClockOffset(sent - 5 * 60 * 1000 + 100, sent, sent + 200), -5 * 60 * 1000);
+  assert.equal(g.measureClockOffset(null, sent, sent + 200), null);
+  assert.equal(g.measureClockOffset('not a date', sent, sent + 200), null);
+  // Jitter below a second keeps the offset; a real change or the first measurement replaces it.
+  assert.equal(g.nextClockOffset(0, 400), 0);
+  assert.equal(g.nextClockOffset(90000, 90600), 90000);
+  assert.equal(g.nextClockOffset(0, 90000), 90000);
+  assert.equal(g.nextClockOffset(90000, null), 90000);
+  assert.equal(g.nextClockOffset(undefined, null), 0);
+  assert.equal(g.serverNowOf([group(), group({ server_now: '2026-12-18T12:00:00Z' })]), Date.parse('2026-12-18T12:00:00Z'));
+  assert.equal(g.serverNowOf([]), null);
+});
+
+test('with the clock offset, countdowns and the day of the bet follow the server on a wrong phone clock', () => {
+  const offset = -2 * H; // the phone is 2 hours ahead of the server
+  const serverNow = START + 23 * H + 30 * 60 * 1000; // server: 30 minutes left of day 1
+  const phoneNow = serverNow - offset;
+  const shifted = g.shiftGroupTimes(group(), offset);
+  assert.equal(shifted.startsAt, START + 2 * H);
+  assert.equal(shifted.endsAt, START + 7 * 24 * H + 2 * H);
+  assert.equal(shifted.myDays.length, 7);
+  // Without the shift the phone would think day 2 has begun.
+  assert.equal(g.currentGroupDay(group().startsAt, phoneNow).number, 2);
+  const day = g.currentGroupDay(shifted.startsAt, phoneNow);
+  assert.equal(day.number, 1);
+  assert.equal(day.msLeft, 30 * 60 * 1000);
+  // Recruitment countdown of an open group.
+  const open = g.mapOpenGroupRow({ group_id: 'o', invite_code: 'R4T8PW', participants: 2, closes_at: new Date(serverNow + H).toISOString() });
+  assert.equal(g.shiftGroupTimes(open, offset).closesAt - phoneNow, H);
+  // No offset: the same object; nulls stay null.
+  const recruiting = group({ status: 'recruiting', starts_at: null, ends_at: null });
+  assert.equal(g.shiftGroupTimes(recruiting, 0), recruiting);
+  assert.equal(g.shiftGroupTimes(recruiting, offset).startsAt, null);
+});
+
+test('nextSetsStep raises one set at a time and lowers straight away', () => {
+  assert.equal(g.nextSetsStep(1, 0), 1);
+  assert.equal(g.nextSetsStep(3, 1), 2);
+  assert.equal(g.nextSetsStep(3, 2), 3);
+  assert.equal(g.nextSetsStep(0, 3), 0);
+  assert.equal(g.nextSetsStep(2, 2), 2);
+});
+
+test('groupNotice: money is "paid" only when my_settled says so', () => {
+  const running = group({ my_settled: false });
+  const wonPending = group({ status: 'finished', my_status: 'won', my_payout: 625, my_settled: false });
+  const wonPaid = group({ status: 'finished', my_status: 'won', my_payout: 625, my_settled: true });
+  assert.deepEqual(g.groupNotice(running, wonPending), { kind: 'won', settled: false, amount: 625 });
+  assert.deepEqual(g.groupNotice(running, wonPaid), { kind: 'won', settled: true, amount: 625 });
+  // Already told it is coming: once the money arrives, tell again; then nothing more.
+  assert.deepEqual(g.groupNotice(wonPending, wonPaid), { kind: 'won', settled: true, amount: 625 });
+  assert.equal(g.groupNotice(wonPaid, wonPaid), null);
+  const recruiting = group({ status: 'recruiting', my_settled: false });
+  assert.deepEqual(g.groupNotice(recruiting, group({ status: 'cancelled', my_status: 'refunded', my_settled: false })), {
+    kind: 'cancelled',
+    settled: false,
+    amount: 500,
+  });
+  assert.equal(g.groupNotice(recruiting, running).kind, 'started');
+  const lost = group({ status: 'finished', my_status: 'lost', my_settled: true });
+  assert.equal(g.groupNotice(running, lost).kind, 'lost');
+  assert.equal(g.groupNotice(group({ status: 'finished', my_status: 'lost', my_settled: false }), lost), null);
+  assert.equal(g.groupNotice(null, running), null);
 });
 
 test('activeGroup is the group I still play in; a group I am out of is not it', () => {

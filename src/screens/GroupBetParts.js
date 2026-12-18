@@ -36,12 +36,13 @@ import { colors, createStyles, radius, space, themed } from '../theme';
 import { formatShortDate, formatTime, rub } from '../format';
 
 const HOUR_MS = 60 * 60 * 1000;
-const NAME_MAX = 40;
-const CODE_MIN = 4;
+// The server trims names to 24 characters; invite codes are 6 characters (spaces and dashes are dropped).
+const NAME_MAX = 24;
+const CODE_MIN = 6;
 const CODE_MAX = 16;
 
 /** "18:40" in the device's time zone. */
-export const clockTime = (ms) => {
+const clockTime = (ms) => {
   const d = new Date(ms);
   return formatTime(d.getHours(), d.getMinutes());
 };
@@ -228,8 +229,11 @@ export function MemberNames({ t, members, count, max }) {
   );
 }
 
-/** My group while the bet runs: the day, the time left in it, the pool and what a finisher gets. */
-export function RunningTicket({ t, group, today, phase, isOut, stillIn }) {
+/**
+ * My group while the bet runs and I am still in: the day, the time left in it, the pool and what a
+ * finisher gets. A group I am out of is shown by OutCard instead.
+ */
+export function RunningTicket({ t, group, today, phase, stillIn }) {
   const players = group.participants;
   const inGame = Math.min(players, stillIn ?? players);
   return (
@@ -238,12 +242,8 @@ export function RunningTicket({ t, group, today, phase, isOut, stillIn }) {
         <View style={styles.stats}>
           <Stat value={rub(groupPool(players))} label={t('groupBet.pool')} />
           <View style={styles.statDivider} />
-          {isOut ? null : (
-            <>
-              <Stat value={`≈ ${rub(estimatedPayout(players, inGame))}`} label={t('groupBet.payoutIfFinish')} />
-              <View style={styles.statDivider} />
-            </>
-          )}
+          <Stat value={`≈ ${rub(estimatedPayout(players, inGame))}`} label={t('groupBet.payoutIfFinish')} />
+          <View style={styles.statDivider} />
           <Stat value={t('groupBet.stillInOf', { count: inGame, total: players })} label={t('groupBet.stillIn')} />
         </View>
       }
@@ -252,7 +252,7 @@ export function RunningTicket({ t, group, today, phase, isOut, stillIn }) {
         <AppText variant="label" weight={400} color={colors.amberText} isNumeric>
           {t('groupBet.dayOf', { n: today.number })}
         </AppText>
-        <StatusMark label={isOut ? t('groupBet.out') : t('groupBet.inGame')} isGood={!isOut} />
+        <StatusMark label={t('groupBet.inGame')} isGood />
       </View>
       {phase === 'finishing' ? (
         <Working text={t('groupBet.finishing')} />
@@ -473,9 +473,12 @@ export function JoinByCodeCard({ t, onSubmit }) {
   );
 }
 
-/** Groups still recruiting that anyone can join; closed and full ones drop out as time passes. */
+/**
+ * Groups still recruiting that anyone can join, in the server's order (the fullest first); closed
+ * and full ones drop out as time passes. Times are to the minute, so a 30-second tick is enough.
+ */
 export function OpenGroupsList({ t, open, onJoin }) {
-  const now = useNow(1000);
+  const now = useNow(30 * 1000);
   const list = joinableGroups(open, now);
   return (
     <View style={styles.gap12}>
@@ -563,14 +566,28 @@ export function GroupHistoryList({ t, groups }) {
   );
 }
 
+/** What went wrong, inside the sheet right above its button (a toast would be hidden under the sheet). */
+function SheetError({ text }) {
+  if (!text) return null;
+  return (
+    <View style={styles.sheetError} accessibilityLiveRegion="assertive" accessibilityRole="alert">
+      <Ionicons name="alert-circle-outline" size={18} color={colors.redText} style={styles.noteIcon} />
+      <AppText variant="meta" color={colors.redText} style={styles.flex}>
+        {text}
+      </AppText>
+    </View>
+  );
+}
+
 /** Balance and the paying button, or a way to top up when 500 ₽ is not there. */
-function PayFooter({ t, balance, label, onConfirm, onTopUp, isBusy }) {
+function PayFooter({ t, balance, label, onConfirm, onTopUp, isBusy, errorText }) {
   if (balance < ENTRY_FEE) {
     return (
       <View style={styles.gap8}>
         <AppText variant="meta" color={colors.text2} isNumeric>
           {t('groupBet.notEnough', { balance: rub(balance) })}
         </AppText>
+        <SheetError text={errorText} />
         <Button label={t('groupBet.topUp')} icon="wallet-outline" onPress={onTopUp} />
       </View>
     );
@@ -580,13 +597,14 @@ function PayFooter({ t, balance, label, onConfirm, onTopUp, isBusy }) {
       <AppText variant="meta" color={colors.text2} isNumeric>
         {t('groupBet.balanceLine', { balance: rub(balance) })}
       </AppText>
+      <SheetError text={errorText} />
       <Button label={label} onPress={onConfirm} isLoading={isBusy} />
     </View>
   );
 }
 
 /** Opening a group: how long recruitment lasts, the name others see, the rules and the fee. */
-export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isBusy, onCreate, onTopUp }) {
+export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isBusy, errorText, onEdit, onCreate, onTopUp }) {
   const [hours, setHours] = useState(DEFAULT_JOIN_HOURS);
   const [name, setName] = useState(defaultName ?? '');
   const now = useNow(30 * 1000, isOpen);
@@ -602,7 +620,10 @@ export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isB
         <ChoiceChips
           label={t('groupBet.hoursLabel')}
           value={String(hours)}
-          onChange={(id) => setHours(Number(id))}
+          onChange={(id) => {
+            setHours(Number(id));
+            onEdit?.();
+          }}
           options={JOIN_HOURS_OPTIONS.map((h) => ({
             id: String(h),
             label: t('groupBet.hoursOption', { count: h }),
@@ -613,7 +634,10 @@ export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isB
       <TextField
         label={t('groupBet.nameLabel')}
         value={name}
-        onChangeText={setName}
+        onChangeText={(text) => {
+          setName(text);
+          onEdit?.();
+        }}
         placeholder={defaultName || undefined}
         maxLength={NAME_MAX}
         autoCapitalize="words"
@@ -626,6 +650,7 @@ export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isB
         onConfirm={() => onCreate({ joinHours: hours, name: name.trim() })}
         onTopUp={onTopUp}
         isBusy={isBusy}
+        errorText={errorText}
       />
     </Sheet>
   );
@@ -635,7 +660,7 @@ export function CreateGroupSheet({ t, isOpen, onClose, balance, defaultName, isB
  * Joining a group from the open list or by code. `target` is {code, group?}; the group (from the
  * list) adds who created it and how many joined.
  */
-export function JoinGroupSheet({ t, target, onClose, balance, defaultName, isBusy, onJoin, onTopUp }) {
+export function JoinGroupSheet({ t, target, onClose, balance, defaultName, isBusy, errorText, onEdit, onJoin, onTopUp }) {
   const [name, setName] = useState(defaultName ?? '');
   const isOpen = Boolean(target);
   useEffect(() => {
@@ -665,7 +690,10 @@ export function JoinGroupSheet({ t, target, onClose, balance, defaultName, isBus
       <TextField
         label={t('groupBet.nameLabel')}
         value={name}
-        onChangeText={setName}
+        onChangeText={(text) => {
+          setName(text);
+          onEdit?.();
+        }}
         placeholder={defaultName || undefined}
         maxLength={NAME_MAX}
         autoCapitalize="words"
@@ -678,6 +706,7 @@ export function JoinGroupSheet({ t, target, onClose, balance, defaultName, isBus
         onConfirm={() => onJoin({ code: target?.code ?? '', name: name.trim() })}
         onTopUp={onTopUp}
         isBusy={isBusy}
+        errorText={errorText}
       />
     </Sheet>
   );
@@ -697,6 +726,7 @@ const styles = createStyles(() => ({
   ruleMark: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.text2, marginTop: 9 },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   noteIcon: { marginTop: 1 },
+  sheetError: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: colors.redSoft },
   ticket: { borderRadius: radius.lg, backgroundColor: colors.amber, overflow: 'hidden' },
   ticketTop: { paddingTop: space.xl, paddingHorizontal: space.xl, paddingBottom: space.lg, gap: space.lg },
   inviteRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: space.lg, paddingHorizontal: space.xl, paddingBottom: space.xl },

@@ -23,13 +23,19 @@ const STATUS_LOOK = themed(() => ({
   fail: { dot: colors.red, fg: colors.redText, key: 'bet.statusLost' },
 }));
 
-export function BetScreen({ onOpenTopUp, onOpenCoach }) {
+/**
+ * `tab` / `onChangeTab` come from MainShell, so the chosen tab survives the camera check and top-up
+ * (they replace this screen for a while); without them the screen keeps the tab itself.
+ */
+export function BetScreen({ onOpenTopUp, onOpenCoach, tab: shellTab, onChangeTab }) {
   const { t } = useSession();
   const { profile, todayKey, levelInfo } = useData();
   const bet = useBet();
   const group = useGroupBet();
   const { showToast } = useToast();
-  const [tab, setTab] = useState('weekly');
+  const [ownTab, setOwnTab] = useState('weekly');
+  const tab = shellTab ?? ownTab;
+  const setTab = onChangeTab ?? setOwnTab;
   const [isRulesOpen, setRulesOpen] = useState(false);
 
   const settle = async () => {
